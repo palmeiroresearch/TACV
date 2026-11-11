@@ -75,26 +75,42 @@ archivo es lo que mantiene el dominio: borrarlo antes de tiempo tira el sitio.
 
 ---
 
-## Verificación, en el `*.pages.dev` antes de tocar el dominio
+## Verificar
 
-No te fíes de que el despliegue salga verde. Esto es un instrumento de
-medición, y los fallos de esta lista **no dan ningún error**:
+```
+npm run test:sitio                              el dominio de producción
+npm run test:sitio -- https://tacv.pages.dev/   una URL concreta
+```
 
-- [ ] La portada carga y la consola del navegador no tiene errores.
-- [ ] Se abre una carpeta de caso y la imagen aparece, con las UH correctas en
-      la sonda.
-- [ ] **`curl -I https://<proyecto>.pages.dev/sw.js`** devuelve
-      `cache-control: public, max-age=0, must-revalidate`. Si no, las
-      actualizaciones dejarán de llegar y no habrá forma de saberlo.
-- [ ] Lo mismo para `/js/app.js`: sin hash en el nombre, una versión nueva
-      reutiliza la misma URL.
-- [ ] El service worker se registra (DevTools → Application → Service Workers).
-- [ ] Se publica una versión de prueba y al recargar **sale el aviso de versión
-      nueva**. Es la prueba de que el borde no está sirviendo un `sw.js` viejo.
-- [ ] Con el modo investigación activo, ese aviso aparece pero la actualización
-      **no se aplica** — la congelación es deliberada, y es lo que garantiza que
-      la versión sellada en una medición sea la que la produjo.
-- [ ] Sin red (DevTools → Network → Offline), el visor sigue abriendo.
+Comprueba las cabeceras de caché sobre la respuesta de verdad, que el visor
+arranque, que el service worker sea el de **esta** versión —la lee de
+`js/config.js`, así que también responde «¿está publicado lo que tengo
+delante?»—, que la congelación del modo investigación funcione contra el worker
+desplegado, y que **sin red** el visor siga abriendo.
+
+No te fíes de que el despliegue salga verde. Los fallos de esta lista no dan
+ningún error.
+
+Lo único que no comprueba, porque hace falta un caso: abrir una carpeta DICOM y
+mirar que las UH de la sonda cuadran. Eso sí hay que hacerlo a mano una vez.
+
+### Dos cosas aprendidas desplegando esto
+
+**Cloudflare CONCATENA las reglas de `_headers`, no se queda con la más
+específica.** Una regla `/css/fonts/*` además de `/css/*` produjo una sola
+cabecera con dos políticas contradictorias dentro:
+
+```
+Cache-Control: public, max-age=0, must-revalidate, public, max-age=604800
+```
+
+Como solo se permite un comodín por regla, no hay forma de decir «css menos
+css/fonts». Se quitó la regla de las fuentes: el service worker las precachea,
+así que la caché del borde no aportaba casi nada.
+
+**`cf-cache-status` no aparece en `*.pages.dev`.** El comportamiento real del
+borde solo se puede medir con el dominio propio ya apuntado. Si alguna vez se
+sospecha del caché, es ahí donde hay que mirar.
 
 ---
 

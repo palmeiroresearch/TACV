@@ -5,6 +5,7 @@
     "build": "node build.js",
     "test": "node --test \"tests/**/*.test.js\"",
     "test:nav": "node tests/navegador.cjs",
+    "test:sitio": "node tests/desplegado.cjs",
     "publicar": "node scripts/publicar.js"
   },
   "devDependencies": {
