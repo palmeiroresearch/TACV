@@ -60,14 +60,18 @@
 
 # ── Lo que sí se puede cachear ──────────────────────────────────────────────
 #
-# Las fuentes self-hosted son los archivos más pesados del sitio y no cambian
-# nunca: la familia es fija y el nombre también. Una semana.
+# Aquí NO van las fuentes, y conviene saber por qué: Cloudflare **concatena**
+# las cabeceras de todas las reglas que casan, no se queda con la más
+# específica. Una regla `/css/fonts/*` además de `/css/*` produce
 #
-# Va DESPUÉS de `/css/*` a propósito: es la regla más específica y tiene que
-# ganar.
-
-/css/fonts/*
-  Cache-Control: public, max-age=604800
+#   Cache-Control: public, max-age=0, must-revalidate, public, max-age=604800
+#
+# que es una sola cabecera con dos políticas contradictorias dentro. Está
+# medido en el sitio desplegado, no deducido.
+#
+# Y la regla no servía para casi nada: el service worker precachea las dos
+# fuentes, así que después de la primera carga no se piden por red. Se cambió
+# una cabecera ambigua por un 304 en la primera visita.
 
 # Los iconos y el manifiesto cambian cada varios meses, y un día de desfase en
 # un icono no le hace daño a nadie.
