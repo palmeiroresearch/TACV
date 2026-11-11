@@ -66,12 +66,23 @@ Dos pasos rompen el sitio si se hacen antes de tiempo:
    rompe nada mientras siga sirviendo él.
 2. **Conectar el repositorio en Cloudflare y desplegar.** Verificar en la URL
    provisional `*.pages.dev` — no solo que la portada carga.
-3. **Apuntar el dominio** a Cloudflare.
-4. **Ahora sí**: borrar `CNAME` y desactivar GitHub Pages en los ajustes del
+3. **Apuntar el dominio** a Cloudflare. Hay una ventana, y conviene saberlo:
+   el DNS propaga en minutos y el certificado del dominio propio tarda unos
+   minutos más en emitirse. Entre las dos cosas, el sitio da
+   `ERR_SSL_VERSION_OR_CIPHER_MISMATCH` — que es lo que devuelve el edge cuando
+   no tiene certificado que presentar para ese nombre. En esta migración fueron
+   unos cuatro minutos. A quien ya tenga el visor instalado no le afecta: el
+   service worker lo sirve de su caché.
+4. **Esperar a que caduque el TTL del registro ANTERIOR** antes del último
+   paso. El viejo tenía TTL 14400 —cuatro horas—, así que durante ese tiempo
+   todavía hay resolutores que mandan gente a GitHub Pages.
+5. **Ahora sí**: borrar `CNAME` y desactivar GitHub Pages en los ajustes del
    repositorio.
 
-`CNAME` es exclusivo de GitHub Pages. Mientras GitHub Pages siga sirviendo, ese
-archivo es lo que mantiene el dominio: borrarlo antes de tiempo tira el sitio.
+`CNAME` es exclusivo de GitHub Pages, y es lo que hace que GitHub acepte servir
+este dominio. Borrarlo mientras quede algún resolutor apuntando allí deja a esa
+gente sin sitio: hasta que el TTL viejo caduque, ese archivo es la red de
+seguridad.
 
 ---
 
@@ -108,9 +119,12 @@ Como solo se permite un comodín por regla, no hay forma de decir «css menos
 css/fonts». Se quitó la regla de las fuentes: el service worker las precachea,
 así que la caché del borde no aportaba casi nada.
 
-**`cf-cache-status` no aparece en `*.pages.dev`.** El comportamiento real del
-borde solo se puede medir con el dominio propio ya apuntado. Si alguna vez se
-sospecha del caché, es ahí donde hay que mirar.
+**Cloudflare Pages no emite `cf-cache-status`**, ni en `*.pages.dev` ni en el
+dominio propio — está medido en los dos. Así que no hay forma de ver «esto
+vino del caché del borde». Lo que sí se puede comprobar, y es lo que importa,
+es el `Cache-Control` que devuelve el edge: si dice `max-age=0,
+must-revalidate`, no hay caché que pueda servir una versión vieja. Eso es lo
+que mira `npm run test:sitio`.
 
 ---
 

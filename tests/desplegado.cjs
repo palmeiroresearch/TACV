@@ -55,15 +55,24 @@ const SIN_CACHE = ['sw.js', 'index.html', '', 'js/app.js', 'css/main.css'];
 
     /* ── Las cabeceras, antes de abrir un navegador ─────────── */
     for (const ruta of SIN_CACHE) {
-        let cc = null, codigo = 0;
-        try {
-            const res = await fetch(SITIO + ruta, { redirect: 'follow' });
-            codigo = res.status;
-            cc = (res.headers.get('cache-control') || '').toLowerCase();
-        } catch (e) {
-            cumple('responde /' + ruta, false, e.message);
-            continue;
+        /* Se reintenta: en una conexión con pérdidas un `fetch` suelto que
+           falla no es evidencia de nada sobre el sitio. Lo que se quiere
+           comprobar es la CABECERA, no la suerte que tuvo la petición.
+           Si fallan los tres intentos, entonces sí hay algo que mirar. */
+        let cc = null, codigo = 0, fallo = null;
+        for (let i = 0; i < 3; i++) {
+            try {
+                const res = await fetch(SITIO + ruta, { redirect: 'follow' });
+                codigo = res.status;
+                cc = (res.headers.get('cache-control') || '').toLowerCase();
+                fallo = null;
+                break;
+            } catch (e) {
+                fallo = e.message;
+                await esperar(1500);
+            }
         }
+        if (fallo) { cumple('responde /' + ruta, false, fallo); continue; }
         const revalida = cc.includes('max-age=0') || cc.includes('no-cache')
                       || cc.includes('no-store');
         cumple('/' + ruta + ' se revalida en el borde',
@@ -107,8 +116,25 @@ const SIN_CACHE = ['sw.js', 'index.html', '', 'js/app.js', 'css/main.css'];
 
         await cli.enviar('Page.navigate', { url: SITIO });
         await listo('primera carga');
-        // El service worker se registra al final de app.js, después de arrancar.
-        await esperar(2500);
+
+        /* El service worker se registra al FINAL de app.js, y la instalación
+           precachea decenas de archivos: en una conexión lenta eso tarda.
+
+           Esto esperaba 2,5 segundos fijos, y daba «no se registra» mientras
+           las comprobaciones de más abajo —que necesitan un worker vivo— sí
+           pasaban. El mismo error que ya se había corregido una capa más
+           arriba: esperar por reloj en vez de por condición. */
+        const swListo = async () => {
+            for (let i = 0; i < 60; i++) {
+                const ok = await cli.ev(
+                    '(async () => String(!!(await navigator.serviceWorker.getRegistration())'
+                    + ' && !!(await navigator.serviceWorker.ready).active))()');
+                if (ok === 'true') return true;
+                await esperar(500);
+            }
+            return false;
+        };
+        await swListo();
 
         const vivo = JSON.parse(await cli.ev(`JSON.stringify({
             version: typeof APP_VERSION !== 'undefined' ? APP_VERSION : null,
