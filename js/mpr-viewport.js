@@ -77,6 +77,18 @@ class MprViewport extends Viewport {
 
             cell.appendChild(slabRow);
             this._slabRowEl = slabRow;
+
+            /* Aviso de espaciado poco fiable.
+
+               Va en la etiqueta del plano y no en un toast: un toast se
+               va solo, y la proporcion falsa sigue en pantalla todo el
+               rato que dure el caso. El aviso tiene que estar donde
+               esta la imagen que deforma. */
+            const aviso = document.createElement('span');
+            aviso.className = 'mpr-aviso hidden';
+            aviso.textContent = String.fromCharCode(0x26A0);
+            labelRow.appendChild(aviso);
+            this._avisoEl = aviso;
         }
 
         cell.appendChild(labelRow);
@@ -179,6 +191,7 @@ class MprViewport extends Viewport {
 
         rdr.resize();
         rdr.uploadColormap(this.state.colorMapId || 'grayscale');
+        this._refrescarAviso();
 
         gl.useProgram(this._mprProgram);
         gl.bindVertexArray(rdr._vao);
@@ -221,6 +234,25 @@ class MprViewport extends Viewport {
         gl.drawArrays(gl.TRIANGLES, 0, 6);
 
         OverlayRenderer.render(this);
+    }
+
+    /**
+     * Ensenya o esconde el aviso de espaciado entre cortes.
+     *
+     * Se llama desde `render()` y no desde el constructor porque las
+     * dimensiones del volumen no existen hasta que hay serie cargada, y
+     * la serie puede cambiar sin que la celda se vuelva a construir.
+     */
+    _refrescarAviso() {
+        const el = this._avisoEl;
+        if (!el) return;
+        const d = MprVolume.getDims();
+        const avisos = d?.spacingZWarnings ?? [];
+        el.classList.toggle('hidden', avisos.length === 0);
+        if (avisos.length) {
+            el.title = 'La proporcion de esta reconstruccion puede no ser fiel:\n\n'
+                + avisos.join('\n');
+        }
     }
 
     setSliceFraction(f) {

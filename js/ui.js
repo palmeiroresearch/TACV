@@ -43,8 +43,14 @@ const UI = {
 
     /* ── Wire toolbar tool buttons ───────────────────── */
     wireToolbar() {
-        // En iOS: ocultar MPR (requiere TEXTURE_3D + float extensions que fallan en Safari)
-        if (typeof Capabilities !== 'undefined' && Capabilities.isIOS) {
+        /* La disposicion MPR, segun lo que la GPU haga.
+
+           Estaba quitada en TODO iOS porque cuando se escribio esto
+           Safari no sabia con TEXTURE_3D y las extensiones de coma
+           flotante. Ya sabe, y quitarla por el nombre del aparato le
+           robaba al iPad una funcion que tiene. `SoporteGL.mpr()` monta
+           la textura 3D de verdad y mira si el driver la acepta. */
+        if (typeof SoporteGL !== 'undefined' && !SoporteGL.mpr()) {
             document.querySelector('.layout-btn[data-layout="mpr"]')?.remove();
         }
 
@@ -59,15 +65,32 @@ const UI = {
             Storage.setSetting('activePreset', e.target.value);
         });
 
-        // Color maps
+        /* ── Mapas de color ──────────────────────────────────
+           A la celda ACTIVA, no a todas.
+
+           `colorMapId` siempre vivio en `vp.state`, o sea por celda;
+           lo que no dejaba tener dos mapas a la vez era este boton,
+           que lo escribia en TODAS las celdas. Con 2x1 o 2x2 eso hacia
+           imposible comparar el mismo corte en gris y en arcoiris, que
+           es justo para lo que sirve tener dos celdas.
+
+           Con el boton de sincronizar encendido se aplica a todas —es
+           lo que ya significa esa opcion para pasar de corte— y asi la
+           barra se comporta igual que el selector de ventana/nivel,
+           que desde siempre va solo a la celda activa. */
         document.querySelectorAll('.tool-btn[data-map]').forEach(btn => {
             btn.addEventListener('click', () => {
-                document.querySelectorAll('.tool-btn[data-map]').forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-                ViewportLayout.getAll().forEach(vp => {
+                const destino = ViewportLayout.syncEnabled
+                    ? ViewportLayout.getAll()
+                    : [ViewportLayout.getActive()].filter(Boolean);
+                destino.forEach(vp => {
                     vp.state.colorMapId = btn.dataset.map;
                     vp.render();
                 });
+                /* El indicador sale del estado de la celda activa y no
+                   de cual se acaba de pulsar: al cambiar de celda tiene
+                   que seguir diciendo la verdad. */
+                this.syncToolbarToViewport(ViewportLayout.getActive());
                 Storage.setSetting('activeColorMap', btn.dataset.map);
             });
         });
@@ -183,10 +206,17 @@ const UI = {
         const rm  = (id)  => document.getElementById(id)?.remove();
         const rmQ = (sel) => document.querySelector(sel)?.remove();
 
-        // iOS Safari: filtros FBO rotos + GPU pesado
-        if (cap.isIOS) {
-            rm('btnFilters');    // FBO RGBA32F no funciona en Safari
-            rm('btnSuperRes');   // shader experimental, pesado en mobile
+        /* Los filtros, segun lo que la GPU haga.
+
+           Estaban apagados en TODO iOS porque cuando se escribio esto
+           Safari no sabia renderizar a RGBA32F. Ya lo sabe, y apagarlos
+           por el nombre del aparato le quitaba al iPad una funcion que
+           tiene. Ahora se monta el framebuffer de verdad y se mira si
+           queda completo — ver `SoporteGL` en capabilities.js. */
+        const hayFiltros = (typeof SoporteGL === 'undefined') || SoporteGL.filtros();
+        if (!hayFiltros) {
+            rm('btnFilters');
+            rm('btnSuperRes');
         }
 
         // Cualquier táctil: controles que requieren arrastre preciso de mouse

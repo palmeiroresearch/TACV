@@ -6,6 +6,7 @@ const MprVolume = {
     _rawData:  null,       // Float32Array — Int16 como float, una vez en CPU
     _textures: new Map(),  // WebGLRenderingContext → { tex, version }
     _version:  0,          // incrementa en setSeries para invalidar texturas cacheadas
+    avisoDeMemoria: null,  // por que no hay volumen, cuando no lo hay
 
     /* ── Preparar buffer CPU (sin GPU) ──────────────── */
     setSeries(series) {
@@ -15,12 +16,34 @@ const MprVolume = {
         const first = series[0];
         const W = first.cols, H = first.rows, D = series.length;
 
-        let spacingZ = first.sliceThickness || 1;
-        if (D > 1) {
-            const z0 = series[0].imagePosition?.[2] ?? 0;
-            const z1 = series[1].imagePosition?.[2] ?? spacingZ;
-            spacingZ = Math.abs(z1 - z0) || spacingZ;
-        }
+        /* ── Espaciado entre cortes ────────────────────────────
+           Se delega en ResearchCore.sliceSpacing, que es el mismo
+           calculo que usan el volumen por planimetria y la exportacion.
+
+           Antes esto se calculaba aqui con los DOS PRIMEROS cortes y la
+           componente Z en bruto, y eso se equivoca en tres casos que el
+           equipo del hospital produce de verdad:
+
+             · un hueco en la serie, o dos protocolos mezclados: el
+               primer par no representa al resto;
+             · el gantry inclinado: la distancia entre centros es la
+               proyeccion sobre la NORMAL del corte, no la diferencia
+               de Z;
+             · cortes solapados: el espaciado real es menor que el
+               SliceThickness.
+
+           En los tres, el coronal y el sagital salian con proporciones
+           falsas y nada lo decia. El MPR es solo de mirar —no mide— asi
+           que esto no mueve ninguna cifra; pero una reconstruccion
+           deformada si puede enganyar a un juicio visual.
+
+           Los avisos viajan en `_dims` para que la vista pueda
+           enseniarlos: calcularlos y callarlos no serviria de nada. */
+        const sp = (typeof ResearchCore !== 'undefined')
+            ? ResearchCore.sliceSpacing(series)
+            : null;
+        const spacingZ = (sp && sp.mean > 0 ? sp.mean : 0)
+            || first.sliceThickness || 1;
 
         // PixelSpacing[0] = row spacing (Y direction), PixelSpacing[1] = col spacing (X direction)
         // Si ambos son 1.0 (fallback) y el volumen tiene resolución típica de CT (~512px),
@@ -51,13 +74,45 @@ const MprVolume = {
             spacingY,
             spacingZ,
             zAscending,
+            /* De donde salio el espaciado y que hay que mirar con
+               recelo. `source` distingue el caso bueno
+               (ImagePositionPatient) de los dos de respaldo. */
+            spacingZSource: sp?.source ?? 'sliceThickness',
+            spacingZWarnings: sp?.warnings ?? [],
         };
 
         // Invalidar texturas GPU cacheadas de la serie anterior
         this._version++;
 
-        // Almacenar como Float32: valor raw Int16 directamente como float
-        this._rawData = new Float32Array(W * H * D);
+        /* El volumen entero en memoria, como Float32.
+
+           Son W x H x D x 4 bytes: una serie de 512x512 y 40 cortes son
+           42 MB, y una de 300 cortes, 315 MB. En un equipo de sobremesa
+           eso se reserva sin pestanyear; en una tableta puede no haber.
+
+           Antes esto iba sin red. Si la reserva fallaba, la excepcion
+           subia hasta `_activateSeries` y mataba la activacion ENTERA
+           de la serie — con lo que no era el MPR lo que se perdia, sino
+           la tira de cortes y la posibilidad de avanzar. Perder la
+           reconstruccion es un problema; perder el visor por culpa de
+           la reconstruccion no tiene ninguna justificacion.
+
+           Asi que si no cabe, se dice y se sigue sin MPR. */
+        const mb = Math.round(W * H * D * 4 / (1024 * 1024));
+        try {
+            this._rawData = new Float32Array(W * H * D);
+        } catch (e) {
+            this._rawData = null;
+            this._dims    = null;
+            this.avisoDeMemoria =
+                `No hay memoria para la reconstruccion MPR de esta serie ` +
+                `(${W}x${H}x${D}, ${mb} MB). El visor funciona igual; ` +
+                `el coronal y el sagital, no.`;
+            console.warn('[MPR]', this.avisoDeMemoria, e);
+            return false;
+        }
+
+        this.avisoDeMemoria = null;
         series.forEach((frame, z) => {
             const pd = frame.pixelData;
             const offset = z * W * H;

@@ -388,61 +388,101 @@ class Viewport {
     // Estas funciones deben ser el INVERSO exacto de _buildTransform en renderer-gl.js.
     // El invariante: imageToCanvas(canvasToImage(p)) === p para todo p visible.
 
-    canvasToImage(cx, cy) {
-        const f = this.state.frame;
-        if (!f) return { x: 0, y: 0 };
-
+    /**
+     * La geometria que comparten las dos conversiones.
+     *
+     * Es la MISMA que arma `RendererGL._buildTransform` para el shader,
+     * y vive en un solo sitio a proposito: cuando lo que se ve y lo que
+     * se mide se calculan por separado, se separan.
+     *
+     * Eso es justo lo que pasaba antes aqui. `canvasToImage` calculaba
+     * `sxAbs` y `syAbs` —el intercambio de escalas que el shader aplica
+     * a 90 y 270 grados— y LUEGO NO LOS USABA: devolvia con la escala
+     * isotropa. Con la imagen cuadrada da igual, porque las dos escalas
+     * valen lo mismo; con una imagen rectangular girada, la imagen y
+     * sus mediciones se separaban cientos de pixeles.
+     *
+     * No se alcanzaba todavia —lo unico rotable era el axial, y un
+     * corte axial es 512x512— pero era una trampa puesta para el dia
+     * que el MPR, que si es rectangular, pudiera rotarse o medirse.
+     */
+    _geom() {
+        const f    = this.state.frame;
         const cw   = this.glCanvas.offsetWidth  || this.glCanvas.width;
         const ch   = this.glCanvas.offsetHeight || this.glCanvas.height;
-        const rot  = (this.state.rotation ?? 0) * Math.PI / 180;
-        const is90 = (this.state.rotation === 90 || this.state.rotation === 270);
-        const effW = is90 ? f.rows : f.cols;
-        const effH = is90 ? f.cols : f.rows;
-        const base = Math.min(cw / effW, ch / effH);
-        const z    = this.state.zoom * base;
-        const sxAbs = is90 ? ch/(base*f.rows*this.state.zoom) : cw/(base*f.cols*this.state.zoom);
-        const syAbs = is90 ? cw/(base*f.cols*this.state.zoom) : ch/(base*f.rows*this.state.zoom);
+        const iw   = f.cols, ih = f.rows;
+        const zoom = this.state.zoom ?? 1;
+        const panX = this.state.panX ?? 0;
+        const panY = this.state.panY ?? 0;
+
+        const rotDeg = this.state.rotation ?? 0;
+        const rot    = rotDeg * Math.PI / 180;
+        const is90   = (rotDeg === 90 || rotDeg === 270);
+
+        /* A 90 y 270 las dimensiones efectivas de pantalla se invierten:
+           la X de la textura se ve en el eje Y de la pantalla. */
+        const base = Math.min(cw / (is90 ? ih : iw), ch / (is90 ? iw : ih));
+
+        const sxAbs = is90 ? ch / (base * ih * zoom) : cw / (base * iw * zoom);
+        const syAbs = is90 ? cw / (base * iw * zoom) : ch / (base * ih * zoom);
+
+        const C = Math.cos(rot), S = Math.sin(rot);
         const fxSign = this.state.flipH ? -1 : 1;
         const fySign = this.state.flipV ? -1 : 1;
 
-        // Derivado de: texcoord.x = (cx-cw/2-panX)/(b·iw·z) + 0.5  (no rot, no flip)
-        // Con flip/rot: invertir el transform del shader
-        const cos = Math.cos(rot), sin = Math.sin(rot);
-        const ox = cw / 2 + this.state.panX;
-        const oy = ch / 2 + this.state.panY;
-        const dx = cx - ox, dy = cy - oy;
-        // Des-rotar (inverso del shader que aplica -rot)
-        const rdx =  cos * dx + sin * dy;
-        const rdy = -sin * dx + cos * dy;
+        /* El pan, en espacio de textura. Copiado de `_buildTransform`. */
+        const tx = -fxSign * sxAbs * (C * panX / cw + S * panY / ch);
+        const ty =  fySign * syAbs * (C * panY / ch - S * panX / cw);
 
-        return {
-            x:  rdx / (z * fxSign) + f.cols / 2,
-            y: -rdy / (z * fySign) + f.rows / 2,
-        };
+        return { cw, ch, iw, ih, sxAbs, syAbs, fxSign, fySign, C, S, tx, ty };
     }
 
+    /**
+     * De pixel de pantalla a pixel de imagen.
+     *
+     * No es una inversa escrita a mano: es la MISMA cuenta que hace el
+     * vertex shader, hacia delante. El shader, para un pixel de canvas,
+     * calcula
+     *
+     *     ndc      = (2*cx/cw - 1 , 1 - 2*cy/ch)
+     *     centrado = ndc * 0,5
+     *     texcoord = M * vec3(centrado, 1) + 0,5
+     *
+     * y muestrea ahi. Aqui se evalua eso y se multiplica por las
+     * dimensiones de la imagen. Escribirla como evaluacion y no como
+     * inversa quita la unica forma que tenia de desviarse del shader.
+     */
+    canvasToImage(cx, cy) {
+        if (!this.state.frame) return { x: 0, y: 0 };
+        const g = this._geom();
+
+        const ex = cx / g.cw - 0.5;
+        const ey = 0.5 - cy / g.ch;   // el canvas crece hacia abajo; la textura, hacia arriba
+
+        const u = g.sxAbs * g.fxSign * (g.C * ex - g.S * ey) + g.tx + 0.5;
+        const v = g.syAbs * g.fySign * (g.S * ex + g.C * ey) + g.ty + 0.5;
+
+        return { x: u * g.iw, y: v * g.ih };
+    }
+
+    /**
+     * De pixel de imagen a pixel de pantalla.
+     *
+     * La inversa exacta de la anterior: se deshace la escala, se
+     * deshace el giro —que es una rotacion, asi que su inversa es la
+     * traspuesta— y se vuelve a pixeles de canvas.
+     */
     imageToCanvas(ix, iy) {
-        const f = this.state.frame;
-        if (!f) return { x: 0, y: 0 };
+        if (!this.state.frame) return { x: 0, y: 0 };
+        const g = this._geom();
 
-        const cw   = this.glCanvas.offsetWidth  || this.glCanvas.width;
-        const ch   = this.glCanvas.offsetHeight || this.glCanvas.height;
-        const rot  = (this.state.rotation ?? 0) * Math.PI / 180;
-        const is90 = (this.state.rotation === 90 || this.state.rotation === 270);
-        const effW = is90 ? f.rows : f.cols;
-        const effH = is90 ? f.cols : f.rows;
-        const base  = Math.min(cw / effW, ch / effH);
-        const z     = this.state.zoom * base;
-        const fxSign = this.state.flipH ? -1 : 1;
-        const fySign = this.state.flipV ? -1 : 1;
+        const P = (ix / g.iw - 0.5 - g.tx) / (g.sxAbs * g.fxSign);
+        const Q = (iy / g.ih - 0.5 - g.ty) / (g.syAbs * g.fySign);
 
-        const cos = Math.cos(rot), sin = Math.sin(rot);
-        const dx =  (ix - f.cols / 2) * z * fxSign;
-        const dy = -(iy - f.rows / 2) * z * fySign;  // negado: canvas Y ↓ vs textura Y ↑
-        return {
-            x: cw / 2 + this.state.panX + cos * dx - sin * dy,
-            y: ch / 2 + this.state.panY + sin * dx + cos * dy,
-        };
+        const ex =  g.C * P + g.S * Q;
+        const ey = -g.S * P + g.C * Q;
+
+        return { x: (ex + 0.5) * g.cw, y: (0.5 - ey) * g.ch };
     }
 
     /* ── Bindings de eventos ─────────────────────────── */

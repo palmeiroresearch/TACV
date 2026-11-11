@@ -41,7 +41,13 @@ ToolHandlers[TOOL_IDS.ANGLE] = {
             this._pending.vertex = imgPos;
         } else {
             const p2  = imgPos;
-            const deg = MeasurementStore.computeAngle(this._pending.p1, this._pending.vertex, p2);
+            /* El espaciado va SIEMPRE: el angulo se mide en milimetros,
+               igual que la distancia. Con pixel cuadrado no cambia nada;
+               con filas y columnas distintas, sin el no es el angulo del
+               paciente. */
+            const deg = MeasurementStore.computeAngle(
+                this._pending.p1, this._pending.vertex, p2,
+                viewport.state.frame?.pixelSpacing);
             MeasurementStore.add(viewport.state.sliceIndex, {
                 type: 'angle',
                 p1: this._pending.p1,
@@ -57,7 +63,9 @@ ToolHandlers[TOOL_IDS.ANGLE] = {
         if (!this._pending) return;
         const p = viewport.canvasToImage(pos.x, pos.y);
         if (this._pending.vertex) {
-            const deg = MeasurementStore.computeAngle(this._pending.p1, this._pending.vertex, p);
+            const deg = MeasurementStore.computeAngle(
+                this._pending.p1, this._pending.vertex, p,
+                viewport.state.frame?.pixelSpacing);
             viewport.state.liveMeasurement = {
                 type: 'angle', p1: this._pending.p1,
                 vertex: this._pending.vertex, p2: p, angleDeg: deg,
@@ -122,7 +130,14 @@ ToolHandlers[TOOL_IDS.RECTANGLE] = {
     },
     onUp(viewport, pos, drag) {
         const live = viewport.state.liveMeasurement;
-        if (!live || Math.abs(live.x2 - live.x1) < 3) {
+        /* Las DOS dimensiones, como ya hacia la elipse con rx y ry.
+           Comprobando solo la anchura, un rectangulo de 200 x 1 px
+           pasaba el filtro: una tira de un pixel de alto no es una
+           region de interes, y su media sale de una sola fila.
+           No afecta a lo ya guardado — el minimo se aplica al crear,
+           y ni `loadForSeries` ni `restore` vuelven a filtrar. */
+        if (!live || Math.abs(live.x2 - live.x1) < 3
+                  || Math.abs(live.y2 - live.y1) < 3) {
             viewport.state.liveMeasurement = null; return;
         }
         const f = viewport.state.frame;
@@ -152,8 +167,11 @@ ToolHandlers[TOOL_IDS.COBB] = {
         } else {
             this._state.line2.p2 = imgPos;
             const l1 = this._state.line1, l2 = this._state.line2;
-            const d1x = l1.p2.x - l1.p1.x, d1y = l1.p2.y - l1.p1.y;
-            const d2x = l2.p2.x - l2.p1.x, d2y = l2.p2.y - l2.p1.y;
+            /* En milimetros, por lo mismo que el angulo de tres puntos.
+               PixelSpacing es [filas, columnas] = [y, x]. */
+            const [rs, cs] = viewport.state.frame?.pixelSpacing || [1, 1];
+            const d1x = (l1.p2.x - l1.p1.x) * cs, d1y = (l1.p2.y - l1.p1.y) * rs;
+            const d2x = (l2.p2.x - l2.p1.x) * cs, d2y = (l2.p2.y - l2.p1.y) * rs;
             const dot = Math.abs(d1x * d2x + d1y * d2y);
             const mag = Math.hypot(d1x, d1y) * Math.hypot(d2x, d2y);
             const angleDeg = mag > 0 ? (180 / Math.PI) * Math.acos(Math.min(1, dot / mag)) : 0;

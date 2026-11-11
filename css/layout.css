@@ -120,6 +120,19 @@
     transition: opacity 0.15s, background 0.15s;
 }
 .mpr-cine-btn:hover { opacity: 1; background: rgba(255,255,255,0.22); }
+/* El aviso de espaciado entre cortes.
+
+   `pointer-events: all` porque el texto completo del aviso va en el
+   `title`: la etiqueta del plano tiene los eventos apagados, y sin
+   esto el tooltip no saldria nunca. Ambar y no rojo: no es un error,
+   es una reconstruccion cuya proporcion no se puede garantizar. */
+.mpr-aviso {
+    pointer-events: all;
+    color: #fbbf24;
+    font-size: 12px; line-height: 1;
+    cursor: help;
+    text-shadow: var(--overlay-shadow);
+}
 .mpr-mode-select {
     pointer-events: all;
     background: rgba(0,0,0,0.5);

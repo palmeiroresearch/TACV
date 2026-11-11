@@ -30,7 +30,6 @@ const Detector = {
 
     _result:    null,     // última salida de analyzeSeries
     _running:   false,
-    _confirmed: new Set(),// índices de corte con línea media confirmada
     _overlay:   null,     // { z, mode, canvas }
     _contours:  new Map(),// z → contornos de ese corte
     _probes:    [],       // sondas ASPECTS colocadas
@@ -47,6 +46,20 @@ const Detector = {
         Storage.on('researchModeChanged', ({ active }) => {
             if (active) this.clear('Modo investigación activado: análisis automático descartado.');
         });
+        /* No hay nada que vaciar aqui.
+
+           La confirmacion de la linea media vive EN LA PROPIA LINEA
+           (`confirmed`), que se guarda por serie en MeasurementStore y
+           se persiste con ella. Antes era un `Set` de indices de corte,
+           y un indice no sabe de que serie es: el corte 12 del caso
+           anterior dejaba confirmado el 12 del siguiente, el panel
+           decia «confirmada» sin que nadie hubiera mirado, y el
+           analisis no avisaba de que se apoyaba en una estimacion.
+
+           Guardarla con la linea arregla eso por construccion, y de
+           paso sobrevive a una recarga: una sesion de lectura admite
+           varias, y volver a confirmar veinte cortes es el tipo de
+           ruido que acaba en que se confirme sin mirar. */
         Storage.on('seriesChanged', () => this.clear());
     },
 
@@ -112,8 +125,9 @@ const Detector = {
     isMidlineConfirmed(sliceIndex) {
         const m = MeasurementStore.getMidline(sliceIndex);
         if (!m) return false;
+        /* Trazarla A MANO es revisarla; que lo haga la maquina, no. */
         return m.source === 'manual' || m.source === 'auto-adjusted' ||
-               this._confirmed.has(sliceIndex);
+               m.confirmed === true;
     },
 
     /** Marca la línea media del corte actual como revisada por el usuario. */
@@ -124,7 +138,7 @@ const Detector = {
                          'warning', 4500);
             return false;
         }
-        this._confirmed.add(sliceIndex);
+        MeasurementStore.update(m.id, { confirmed: true });
         UI.showToast(`Línea media del corte ${sliceIndex + 1} confirmada`, 'success', 2500);
         DetectorPanel.refresh();
         return true;
@@ -142,7 +156,7 @@ const Detector = {
             if (stored) {
                 out[z] = {
                     anterior: stored.anterior, posterior: stored.posterior,
-                    source: this._confirmed.has(z) ? 'confirmed' : stored.source,
+                    source: stored.confirmed ? 'confirmed' : stored.source,
                     confidence: stored.source === 'manual' ? 1 : (stored.confidence ?? 0.5),
                 };
                 continue;

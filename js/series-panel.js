@@ -16,7 +16,9 @@ const SeriesPanel = {
         this._activeIndex = 0;
         this._renderThumbnails();
         this._updateCounter(0);
-        document.getElementById('sliceCounter').classList.remove('hidden');
+        /* Con `?.`: si el contador no estuviera en el DOM, lanzar aqui
+           abortaria la activacion de la serie entera por un rotulo. */
+        document.getElementById('sliceCounter')?.classList.remove('hidden');
     },
 
     /* ── Renderizar thumbnails (CPU 2D — sin contexto WebGL adicional) ── */
@@ -25,7 +27,17 @@ const SeriesPanel = {
     // crear otro contexto falla silenciosamente y los thumbnails nunca aparecen.
     _renderThumbnails() {
         const strip = document.getElementById('thumbnailStrip');
-        strip.innerHTML = '';
+        if (!strip) return;
+
+        /* Se construye en un fragmento y se cambia de golpe AL FINAL.
+
+           Antes lo primero que se hacia era vaciar la tira, asi que si
+           algo fallaba a media construccion quedaba vacia: sin cortes
+           que ver y sin forma de cambiar de corte en una pantalla
+           tactil, que es donde la tira es la unica navegacion. Vaciar
+           lo ultimo convierte ese fallo en «se queda lo de antes», que
+           siempre es mejor que «no queda nada». */
+        const frag = document.createDocumentFragment();
 
         // Lote adaptativo: en tablet reducir trabajo simultáneo
         const isTouch = typeof Capabilities !== 'undefined' && Capabilities.isTouch;
@@ -46,7 +58,7 @@ const SeriesPanel = {
 
             item.appendChild(canvas);
             item.appendChild(label);
-            strip.appendChild(item);
+            frag.appendChild(item);
 
             item.addEventListener('click', () => this.jumpTo(i));
 
@@ -61,6 +73,7 @@ const SeriesPanel = {
             setTimeout(renderThumb, Math.floor(i / 5) * batchDelay);
         });
 
+        strip.replaceChildren(frag);
         this.setActive(0);
     },
 
@@ -133,6 +146,7 @@ const SeriesPanel = {
     /* ── Marcar thumbnail activo ──────────────────────── */
     setActive(index) {
         const strip = document.getElementById('thumbnailStrip');
+        if (!strip) return;
         strip.querySelectorAll('.thumb-item').forEach(item => {
             item.classList.toggle('active', parseInt(item.dataset.index) === index);
         });
@@ -142,8 +156,8 @@ const SeriesPanel = {
     },
 
     _updateCounter(index) {
-        document.getElementById('sliceCounter').textContent =
-            `${index + 1} / ${this._series.length}`;
+        const el = document.getElementById('sliceCounter');
+        if (el) el.textContent = `${index + 1} / ${this._series.length}`;
     },
 
     /* ── Cine playback ─────────────────────────────────── */

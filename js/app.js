@@ -5,11 +5,28 @@
    ============================================================ */
 
 (async function init() {
-    // Banner informativo en iOS — fixed sobre el status bar, no afecta el grid
+    /* Cartel informativo en iOS — fixed sobre el status bar, no afecta
+       al grid.
+
+       Se arma con lo que REALMENTE falta. Antes decia siempre «MPR y
+       filtros avanzados desactivados», y desde que los filtros se
+       deciden sondeando la GPU eso podia ser mentira: en un iPad que
+       los aguanta, el cartel negaba un boton que estaba ahi. Un aviso
+       que miente se deja de leer, y con el se dejan de leer los que si
+       importan. */
     if (typeof Capabilities !== 'undefined' && Capabilities.isIOS) {
+        const falta = [];
+        if (typeof SoporteGL !== 'undefined') {
+            if (!SoporteGL.mpr())     falta.push('MPR');
+            if (!SoporteGL.filtros()) falta.push('filtros avanzados');
+        }
+        /* La pista de W/L va siempre: en iOS no hay boton derecho, y
+           eso no depende de la GPU de nadie. */
         const banner = document.createElement('div');
         banner.className = 'caps-warning';
-        banner.textContent = 'iPad/iOS: MPR y filtros avanzados desactivados · W/L: herramienta W + arrastrar';
+        banner.textContent = 'iPad/iOS: ' +
+            (falta.length ? falta.join(' y ') + ' desactivados · ' : '') +
+            'W/L: herramienta W + arrastrar';
         document.body.appendChild(banner);
     }
 
@@ -230,10 +247,47 @@ function _restoreViewportState(vp, saved) {
 let _seriesActivating = false;
 let _currentSeriesUid = null;
 
+/**
+ * Activa una serie, y se asegura de que un fallo no deje la app muerta.
+ *
+ * El cerrojo `_seriesActivating` existe para que una activacion no se
+ * reentre a si misma. Pero se soltaba en la ULTIMA linea de la funcion,
+ * asi que cualquier excepcion por el camino lo dejaba echado PARA
+ * SIEMPRE: a partir de ahi todas las llamadas salian por el `return` de
+ * la primera linea, y entonces
+ *
+ *   · la tira de cortes no se vuelve a construir,
+ *   · no se puede cambiar de serie,
+ *   · y en pantalla queda el fotograma de vista previa que
+ *     `loadFiles` pinta antes de activar nada — con el contador en
+ *     «1 / 1», asi que tampoco se puede pasar de corte.
+ *
+ * Desde fuera eso se ve como «la barra de cortes desaparecio y no puedo
+ * avanzar», sin ningun error a la vista. Y si lo que fallo vuelve a
+ * fallar al recargar —memoria del dispositivo, un ajuste guardado, una
+ * API que ese navegador no trae— se repite en cada arranque, que es por
+ * lo que cerrar la aplicacion y volver a abrirla no arreglaba nada.
+ *
+ * El `finally` suelta el cerrojo pase lo que pase. El `catch` ENSENYA el
+ * fallo: callarlo es lo que impedia saber que habia pasado.
+ */
 function _activateSeries(idx) {
     if (_seriesActivating) return;
     _seriesActivating = true;
+    try {
+        _activarSerie(idx);
+    } catch (e) {
+        console.error('Fallo al activar la serie:', e);
+        UI.showToast(
+            'No se pudo abrir la serie: ' + (e?.message || e) +
+            ' — proba con otra disposicion o volve a cargar el caso.',
+            'error', 12000);
+    } finally {
+        _seriesActivating = false;
+    }
+}
 
+function _activarSerie(idx) {
     // Guardar estado visual y mediciones de la serie que se deja.
     // Verificar que vp.state.frame pertenece a esa serie: loadFiles muestra el primer
     // frame de la nueva serie como preview antes de llamar _activateSeries, lo que
@@ -249,7 +303,7 @@ function _activateSeries(idx) {
 
     SeriesManager.setActive(idx);
     const entry = SeriesManager.getActive();
-    if (!entry) { _seriesActivating = false; return; }
+    if (!entry) return;   // el `finally` de arriba suelta el cerrojo
     const series = entry.frames;
 
     _currentSeriesUid = entry.uid;
@@ -277,7 +331,13 @@ function _activateSeries(idx) {
     }
 
     MetadataPanel.show(series[0]);
-    MprVolume.setSeries(series);
+
+    /* Si el volumen no cabe en memoria, se sigue sin MPR y se dice.
+       Callarlo dejaria el coronal y el sagital en negro sin motivo
+       visible, y nadie relacionaria eso con el tamanyo de la serie. */
+    if (!MprVolume.setSeries(series) && MprVolume.avisoDeMemoria) {
+        UI.showToast(MprVolume.avisoDeMemoria, 'warning', 9000);
+    }
 
     // Derivar el código de caso anonimizado del StudyInstanceUID de esta serie
     ResearchPanel.onSeriesActivated(series[0]);
@@ -296,8 +356,6 @@ function _activateSeries(idx) {
         panX: vp?.state.panX ?? 0,
         panY: vp?.state.panY ?? 0,
     });
-
-    _seriesActivating = false;
 }
 
 /* ── Cerrar serie activa (o todo si es la única) ─────────── */

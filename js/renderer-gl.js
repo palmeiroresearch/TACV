@@ -259,7 +259,11 @@ class RendererGL {
 
     /* ── FBO para renderizado intermedio (grises) ──────── */
     _ensureFboGray() {
-        if (typeof Capabilities !== 'undefined' && Capabilities.isIOS) return;
+        /* Por lo que la GPU PUEDE, no por el modelo del aparato.
+           Antes era `Capabilities.isIOS`, y eso dejaba sin filtros a
+           un iPad que los aguanta de sobra. Ver `SoporteGL` en
+           capabilities.js. */
+        if (typeof SoporteGL !== 'undefined' && !SoporteGL.filtros()) return;
         const gl  = this.gl;
         const w   = this.canvas.width;
         const h   = this.canvas.height;

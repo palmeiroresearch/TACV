@@ -109,9 +109,24 @@ const MeasurementStore = {
         return Math.sqrt(dx * dx + dy * dy);
     },
 
-    computeAngle(p1, vertex, p2) {
-        const a1 = Math.atan2(p1.y - vertex.y, p1.x - vertex.x);
-        const a2 = Math.atan2(p2.y - vertex.y, p2.x - vertex.x);
+    /**
+     * Angulo en el vertice, en grados.
+     *
+     * Se mide en espacio METRICO, igual que la distancia: antes se
+     * median los dos brazos en pixeles, y un pixel no cuadrado deforma
+     * el angulo. Con PixelSpacing isotropico —0,4297 x 0,4297 en el
+     * equipo del hospital— el resultado es el mismo que antes; con
+     * filas y columnas distintas, el de antes no era el angulo del
+     * paciente.
+     *
+     * `pixelSpacing` es el tag DICOM tal cual: [filas, columnas] =
+     * [y, x]. Sin el se asume cuadrado, que es lo unico que se puede
+     * suponer sin inventar.
+     */
+    computeAngle(p1, vertex, p2, pixelSpacing) {
+        const [rs, cs] = pixelSpacing || [1, 1];
+        const a1 = Math.atan2((p1.y - vertex.y) * rs, (p1.x - vertex.x) * cs);
+        const a2 = Math.atan2((p2.y - vertex.y) * rs, (p2.x - vertex.x) * cs);
         let deg = Math.abs(a1 - a2) * 180 / Math.PI;
         if (deg > 180) deg = 360 - deg;
         return deg;
@@ -286,10 +301,18 @@ const MeasurementStore = {
     setMidline(sliceIndex, anterior, posterior, source = 'manual') {
         const existing = this.getMidline(sliceIndex);
         if (existing) {
-            this.update(existing.id, { anterior, posterior, source });
+            /* `confirmed: false` EXPLICITO, y no por descuido.
+
+               `update` es un `Object.assign`, asi que sin ponerlo el
+               campo sobreviviria: confirmar la linea del corte 12 y
+               volver a trazarla despues dejaria la linea NUEVA marcada
+               como revisada sin que nadie la hubiera mirado. Una linea
+               que se mueve deja de estar revisada. */
+            this.update(existing.id, { anterior, posterior, source, confirmed: false });
             return this.getMidline(sliceIndex);
         }
-        return this.add(sliceIndex, { type: 'midline', anterior, posterior, source });
+        return this.add(sliceIndex,
+            { type: 'midline', anterior, posterior, source, confirmed: false });
     },
 
     getMidline(sliceIndex) {

@@ -1,0 +1,256 @@
+'use strict';
+/* ============================================================
+   Comprobaciones en navegador de verdad.
+
+   El codigo que toca el DOM no se puede probar en Node sin
+   anyadir una dependencia, y no se anyade ninguna: se levanta un
+   servidor sobre la carpeta del visor y se habla CDP a mano.
+
+   Perfil desechable y el navegador se mata por PID: el Edge del
+   usuario no se toca ni se cierra.
+
+   Lo que se fija aqui es el fallo del iPad y su mecanismo: cuando
+   algo lanzaba durante la activacion de una serie, el cerrojo se
+   quedaba echado para siempre y la tira de cortes no volvia
+   nunca. Eso no se ve en una prueba de Node.
+
+   Uso:  npm run test:nav
+   ============================================================ */
+
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const http = require('node:http');
+const { spawn } = require('node:child_process');
+const { ws } = require('./helpers/cdp.cjs');
+
+const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const RAIZ = path.join(__dirname, '..');
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const TIPOS = {
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.json': 'application/json',
+    '.woff2': 'font/woff2',
+    '.png': 'image/png',
+};
+
+/* Los errores de consola que no son del visor, o que provoca la
+   propia prueba. Se comparan por texto para no meter una expresion
+   regular por una lista de cuatro cosas. */
+const RUIDO = ['favicon', 'sw.js', 'ServiceWorker', 'fallo de prueba'];
+
+(async () => {
+    const srv = http.createServer((req, res) => {
+        let rel = decodeURIComponent((req.url || '/').split('?')[0]);
+        if (rel === '/') rel = '/index.html';
+        const abs = path.resolve(RAIZ, '.' + rel);
+        if (!abs.startsWith(RAIZ) || !fs.existsSync(abs) || fs.statSync(abs).isDirectory()) {
+            res.writeHead(404); return res.end();
+        }
+        res.writeHead(200, {
+            'Content-Type': TIPOS[path.extname(abs).toLowerCase()] || 'application/octet-stream',
+            'Cache-Control': 'no-store',
+        });
+        res.end(fs.readFileSync(abs));
+    });
+    const puerto = 41900 + Math.floor(Math.random() * 60);
+    await new Promise((r) => srv.listen(puerto, '127.0.0.1', r));
+
+    const perfil = fs.mkdtempSync(path.join(os.tmpdir(), 'tacv-nav-'));
+    const dp = 9400 + Math.floor(Math.random() * 80);
+    const hijo = spawn(EDGE, ['--headless=new', '--remote-debugging-port=' + dp,
+        '--user-data-dir=' + perfil, '--no-first-run', '--no-default-browser-check',
+        '--window-size=1500,950', 'about:blank'], { stdio: 'ignore' });
+
+    const r = [];
+    const cumple = (nombre, ok, real) => r.push({ ok: !!ok, nombre, real });
+    let cli = null, codigo = 1;
+
+    try {
+        for (let i = 0; i < 80; i++) {
+            try { await (await fetch('http://127.0.0.1:' + dp + '/json/version')).json(); break; }
+            catch { await esperar(250); }
+        }
+        const lista = await (await fetch('http://127.0.0.1:' + dp + '/json/list')).json();
+        cli = await ws(lista.find((t) => t.type === 'page').webSocketDebuggerUrl);
+        await cli.enviar('Runtime.enable');
+        await cli.enviar('Page.enable');
+        await cli.enviar('Page.navigate', { url: 'http://127.0.0.1:' + puerto + '/' });
+        await esperar(4000);
+
+        /* ── Que el visor arranco y lleva los arreglos dentro ── */
+        const base = JSON.parse(await cli.ev(`JSON.stringify({
+            geom: typeof Viewport.prototype._geom,
+            angulo: MeasurementStore.computeAngle.length,
+            refrescar: typeof MprViewport.prototype._refrescarAviso,
+            botones: document.querySelectorAll('.toolbar-section button').length,
+            aviso: [...document.styleSheets].some(h => { try {
+                return [...h.cssRules].some(x => x.selectorText === '.mpr-aviso');
+            } catch { return false; } }),
+        })`) || '{}');
+        cumple('el visor arranca', base.botones > 20, base.botones);
+        cumple('canvasToImage usa la geometria del shader', base.geom === 'function', base.geom);
+        cumple('el angulo recibe el espaciado', base.angulo === 4, base.angulo);
+        cumple('el MPR puede avisar del espaciado', base.refrescar === 'function', base.refrescar);
+        cumple('el aviso del MPR tiene estilo', base.aviso === true, base.aviso);
+
+        /* ── Los filtros, decididos sondeando la GPU ───────── */
+        /* Lo que se comprueba no es que haya filtros —eso depende de
+           la GPU de quien ejecute esto— sino que el BOTON y la GPU
+           digan lo mismo. Un boton que esta y no funciona, o que no
+           esta pudiendo funcionar, son los dos fallos posibles. */
+        const gpu = JSON.parse(await cli.ev(`(() => {
+            const puede = SoporteGL.filtros();
+            return JSON.stringify({
+                puede,
+                tipo: typeof puede,
+                guardado: SoporteGL._filtros !== null,
+                boton: !!document.getElementById('btnFilters'),
+            });
+        })()`) || '{}');
+        cumple('el sondeo de la GPU responde si o no', gpu.tipo === 'boolean', gpu);
+        cumple('y se guarda, no se repite en cada pregunta', gpu.guardado === true, gpu);
+        cumple('el boton de filtros concuerda con lo que la GPU puede',
+            gpu.boton === gpu.puede, gpu);
+
+        /* El MPR pide cosas distintas que los filtros —textura 3D en vez
+           de renderizar a coma flotante— asi que es otro sondeo. Que
+           sean dos se comprueba aqui: si alguien los junta en uno, una
+           GPU que puede con uno y no con el otro acaba mal clasificada. */
+        const gpuMpr = JSON.parse(await cli.ev(`(() => {
+            const puede = SoporteGL.mpr();
+            return JSON.stringify({
+                puede,
+                tipo: typeof puede,
+                guardado: SoporteGL._mpr !== null,
+                boton: !!document.querySelector('.layout-btn[data-layout="mpr"]'),
+                sonDos: SoporteGL._probarMpr !== SoporteGL._probarFiltros,
+            });
+        })()`) || '{}');
+        cumple('el sondeo del MPR responde si o no', gpuMpr.tipo === 'boolean', gpuMpr);
+        cumple('y es un sondeo APARTE del de los filtros', gpuMpr.sonDos === true, gpuMpr);
+        cumple('la disposicion MPR concuerda con lo que la GPU puede',
+            gpuMpr.boton === gpuMpr.puede, gpuMpr);
+
+        /* ── Un mapa de color por celda ────────────────────── */
+        /* Lo que se pedia: en 2x2, una celda en gris y otra en
+           arcoiris a la vez. `colorMapId` siempre fue por celda; lo
+           que lo impedia era el boton, que lo escribia en todas. */
+        const mapas = JSON.parse(await cli.ev(`(() => {
+            ViewportLayout.setLayout('2x2');
+            ViewportLayout.syncEnabled = false;
+            const celdas = ViewportLayout.getAll();
+            const pulsa = (id) => document.querySelector(
+                '.tool-btn[data-map="' + id + '"]').click();
+
+            ToolState.setActiveViewport(celdas[0]); pulsa('hotIron');
+            ToolState.setActiveViewport(celdas[1]); pulsa('spectrum');
+
+            const sueltas = celdas.map(v => v.state.colorMapId);
+
+            // Y con sincronizar encendido, a todas a la vez.
+            ViewportLayout.syncEnabled = true;
+            ToolState.setActiveViewport(celdas[0]); pulsa('grayscale');
+            const juntas = celdas.map(v => v.state.colorMapId);
+
+            ViewportLayout.syncEnabled = false;
+            return JSON.stringify({ sueltas, juntas, n: celdas.length });
+        })()`) || '{}');
+        cumple('en 2x2 hay cuatro celdas', mapas.n === 4, mapas.n);
+        cumple('cada celda guarda SU mapa de color',
+            mapas.sueltas && mapas.sueltas[0] === 'hotIron'
+            && mapas.sueltas[1] === 'spectrum', mapas.sueltas);
+        cumple('y las demas no se tocan',
+            mapas.sueltas && mapas.sueltas[2] === 'grayscale'
+            && mapas.sueltas[3] === 'grayscale', mapas.sueltas);
+        cumple('con sincronizar encendido si van todas juntas',
+            mapas.juntas && mapas.juntas.every(m => m === 'grayscale'), mapas.juntas);
+
+        /* ── La tira de cortes ─────────────────────────────── */
+        await cli.ev(`window.__falsos = (n) => Array.from({ length: n }, (_, i) => ({
+            cols: 16, rows: 16, pixelData: new Int16Array(256),
+            instanceNumber: i + 1, rescaleSlope: 1, rescaleIntercept: -1024,
+        }));`);
+
+        const tira = JSON.parse(await cli.ev(`(() => {
+            SeriesPanel.init(window.__falsos(12));
+            return JSON.stringify({
+                cortes: document.querySelectorAll('#thumbnailStrip .thumb-item').length,
+                contador: document.getElementById('sliceCounter').textContent,
+            });
+        })()`) || '{}');
+        cumple('la tira se construye con un corte por imagen', tira.cortes === 12, tira.cortes);
+        cumple('y el contador dice cuantos hay', tira.contador === '1 / 12', tira.contador);
+
+        /* Si falta un nodo de la tira, antes se lanzaba DESPUES de haber
+           vaciado la tira: se quedaba sin cortes, y en una pantalla
+           tactil eso es quedarse sin forma de cambiar de corte. */
+        const sinContador = JSON.parse(await cli.ev(`(() => {
+            const c = document.getElementById('sliceCounter');
+            const padre = c.parentNode; padre.removeChild(c);
+            let lanzo = null;
+            try { SeriesPanel.init(window.__falsos(12)); }
+            catch (e) { lanzo = String((e && e.message) || e); }
+            const n = document.querySelectorAll('#thumbnailStrip .thumb-item').length;
+            padre.appendChild(c);
+            return JSON.stringify({ lanzo, cortes: n });
+        })()`) || '{}');
+        cumple('sin el contador la tira NO se queda vacia', sinContador.cortes === 12, sinContador);
+        cumple('y no lanza por un rotulo', sinContador.lanzo === null, sinContador.lanzo);
+
+        /* ── El cerrojo de activacion ──────────────────────── */
+        /* El mecanismo del fallo del iPad: si algo lanza durante la
+           activacion, el cerrojo tiene que quedar suelto igual. Si no,
+           ninguna serie se activa ya nunca y la tira no vuelve. */
+        const cerrojo = JSON.parse(await cli.ev(`(() => {
+            const original = SeriesManager.setActive;
+            SeriesManager.setActive = () => { throw new Error('fallo de prueba'); };
+            let lanzoFuera = null;
+            try { _activateSeries(0); }
+            catch (e) { lanzoFuera = String((e && e.message) || e); }
+            const atascado = _seriesActivating;
+            SeriesManager.setActive = original;
+            return JSON.stringify({ atascado, lanzoFuera });
+        })()`) || '{}');
+        cumple('un fallo al activar NO deja el cerrojo echado',
+            cerrojo.atascado === false, cerrojo);
+        cumple('y no se propaga hacia fuera', cerrojo.lanzoFuera === null, cerrojo.lanzoFuera);
+
+        /* Y despues del fallo, la tira se tiene que poder reconstruir. */
+        const tras = await cli.ev(`(() => {
+            SeriesPanel.init(window.__falsos(7));
+            return String(document.querySelectorAll('#thumbnailStrip .thumb-item').length);
+        })()`);
+        cumple('y la tira se reconstruye despues del fallo', tras === '7', tras);
+
+        console.log('');
+        let fallan = 0;
+        for (const x of r) {
+            if (!x.ok) fallan++;
+            console.log('  ' + (x.ok ? 'OK   ' : 'FALLA') + ' ' + x.nombre +
+                (x.ok ? '' : '  real=' + JSON.stringify(x.real)));
+        }
+        const errs = [...new Set(cli.errores)]
+            .filter((e) => !RUIDO.some((n) => e.includes(n)));
+        if (errs.length) {
+            console.log('');
+            console.log('errores de consola:');
+            errs.slice(0, 6).forEach((e) => console.log('   ' + e.slice(0, 200)));
+            fallan++;
+        }
+        console.log('');
+        console.log('  ' + (r.length - fallan) + '/' + r.length + ' comprobaciones');
+        codigo = fallan ? 1 : 0;
+    } catch (e) {
+        console.error('fallo:', e.message);
+    } finally {
+        if (cli) cli.cerrar();
+        try { hijo.kill(); } catch { /* ya murio */ }
+        try { srv.close(); } catch { /* ya cerrado */ }
+        try { fs.rmSync(perfil, { recursive: true, force: true }); } catch { /* da igual */ }
+    }
+    process.exit(codigo);
+})();
