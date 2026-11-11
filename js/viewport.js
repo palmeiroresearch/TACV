@@ -485,6 +485,37 @@ class Viewport {
         return { x: (ex + 0.5) * g.cw, y: (0.5 - ey) * g.ch };
     }
 
+    /**
+     * Milimetros por pixel, en el orden del tag DICOM PixelSpacing:
+     * [filas, columnas] = [vertical, horizontal].
+     *
+     * Lo pregunta el viewport y no se lee `state.frame` directamente
+     * porque un plano reconstruido no tiene frame: su espaciado sale
+     * del volumen, y la vertical es la distancia entre cortes. Ver la
+     * version de `MprViewport`.
+     */
+    espaciadoDeMedicion() {
+        return this.state.frame?.pixelSpacing ?? null;
+    }
+
+    /**
+     * Unidades Hounsfield bajo un punto del canvas.
+     *
+     * Vive en el viewport y no en la herramienta porque cada tipo de
+     * viewport lee de un sitio distinto: el axial de un frame 2D, el
+     * MPR del volumen. La herramienta solo pregunta.
+     *
+     * `null` si ahi no hay dato — fuera de la imagen, o sin serie.
+     */
+    huEnCanvas(cx, cy) {
+        const f = this.state.frame;
+        if (!f) return null;
+        const p = this.canvasToImage(cx, cy);
+        const x = Math.round(p.x), y = Math.round(p.y);
+        if (x < 0 || x >= f.cols || y < 0 || y >= f.rows) return null;
+        return f.pixelData[y * f.cols + x] * f.rescaleSlope + f.rescaleIntercept;
+    }
+
     /* ── Bindings de eventos ─────────────────────────── */
     _bindEvents() {
         // Los overlayCanvas no capturan eventos (pointer-events: none en CSS)

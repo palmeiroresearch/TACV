@@ -8,7 +8,7 @@ ToolHandlers[TOOL_IDS.DISTANCE] = {
     onDrag(viewport, pos, dx, dy, drag) {
         const p2 = viewport.canvasToImage(pos.x, pos.y);
         const f  = viewport.state.frame;
-        const dist = MeasurementStore.computeDistance(drag.data.p1, p2, f?.pixelSpacing);
+        const dist = MeasurementStore.computeDistance(drag.data.p1, p2, viewport.espaciadoDeMedicion());
         viewport.state.liveMeasurement = {
             type: 'distance',
             p1: drag.data.p1, p2,
@@ -18,7 +18,7 @@ ToolHandlers[TOOL_IDS.DISTANCE] = {
     onUp(viewport, pos, drag) {
         const p2   = viewport.canvasToImage(pos.x, pos.y);
         const f    = viewport.state.frame;
-        const dist = MeasurementStore.computeDistance(drag.data.p1, p2, f?.pixelSpacing);
+        const dist = MeasurementStore.computeDistance(drag.data.p1, p2, viewport.espaciadoDeMedicion());
         if (dist < 2) { viewport.state.liveMeasurement = null; return; }
         MeasurementStore.add(viewport.state.sliceIndex, {
             type: 'distance',
@@ -47,7 +47,7 @@ ToolHandlers[TOOL_IDS.ANGLE] = {
                paciente. */
             const deg = MeasurementStore.computeAngle(
                 this._pending.p1, this._pending.vertex, p2,
-                viewport.state.frame?.pixelSpacing);
+                viewport.espaciadoDeMedicion());
             MeasurementStore.add(viewport.state.sliceIndex, {
                 type: 'angle',
                 p1: this._pending.p1,
@@ -65,7 +65,7 @@ ToolHandlers[TOOL_IDS.ANGLE] = {
         if (this._pending.vertex) {
             const deg = MeasurementStore.computeAngle(
                 this._pending.p1, this._pending.vertex, p,
-                viewport.state.frame?.pixelSpacing);
+                viewport.espaciadoDeMedicion());
             viewport.state.liveMeasurement = {
                 type: 'angle', p1: this._pending.p1,
                 vertex: this._pending.vertex, p2: p, angleDeg: deg,
@@ -169,7 +169,7 @@ ToolHandlers[TOOL_IDS.COBB] = {
             const l1 = this._state.line1, l2 = this._state.line2;
             /* En milimetros, por lo mismo que el angulo de tres puntos.
                PixelSpacing es [filas, columnas] = [y, x]. */
-            const [rs, cs] = viewport.state.frame?.pixelSpacing || [1, 1];
+            const [rs, cs] = viewport.espaciadoDeMedicion() || [1, 1];
             const d1x = (l1.p2.x - l1.p1.x) * cs, d1y = (l1.p2.y - l1.p1.y) * rs;
             const d2x = (l2.p2.x - l2.p1.x) * cs, d2y = (l2.p2.y - l2.p1.y) * rs;
             const dot = Math.abs(d1x * d2x + d1y * d2y);

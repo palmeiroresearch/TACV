@@ -175,6 +175,37 @@ const MprVolume = {
 
     getDims()             { return this._dims; },
 
+    /**
+     * Valor CRUDO del voxel en coordenadas normalizadas [0,1].
+     *
+     * Vecino mas proximo, no interpolado, y es deliberado: una sonda
+     * tiene que decir el valor de UN voxel del archivo. Interpolando
+     * diria un promedio que no esta en ningun sitio del estudio, y en
+     * una isquemia precoz —donde todo se juega en seis unidades
+     * Hounsfield— ese promedio es justo lo que no se puede ensenyar.
+     *
+     * Devuelve `null` fuera del volumen, para distinguirlo de un cero
+     * que si es un valor.
+     */
+    valorCrudoEn(nx, ny, nz) {
+        if (!this._rawData || !this._dims) return null;
+        const { width: W, height: H, depth: D } = this._dims;
+
+        /* `floor(n * tamanyo)` y no `round(n * (tamanyo-1))`: es la
+           convencion de texel, la misma con la que muestrea GL, y la
+           que hace que el rango [0,1] abarque `tamanyo` voxeles
+           enteros. Con la otra, el plano medido seria un voxel mas
+           corto que el plano dibujado — un 0,2 % sobre 512 columnas,
+           que en una medida de 50 mm son 0,1 mm de los que nadie
+           sabria el origen. */
+        const x = Math.floor(nx * W);
+        const y = Math.floor(ny * H);
+        const z = Math.floor(nz * D);
+        if (x < 0 || x >= W || y < 0 || y >= H || z < 0 || z >= D) return null;
+
+        return this._rawData[z * W * H + y * W + x];
+    },
+
     getAxialPlane(sliceIdx) {
         const z = this._dims ? (sliceIdx + 0.5) / this._dims.depth : 0.5;
         return { origin: [0, 0, z], right: [1, 0, 0], up: [0, 1, 0] };

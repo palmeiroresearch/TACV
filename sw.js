@@ -9,7 +9,7 @@
    - Message: SKIP_WAITING para activar update aprobado por usuario
    ============================================================ */
 
-const CACHE_VERSION = 'v1.8.0';
+const CACHE_VERSION = 'v1.9.0';
 const CACHE_NAME    = `tac-viewer-${CACHE_VERSION}`;
 
 /* ── Modo investigación: congelación de actualizaciones ──────

@@ -43,6 +43,16 @@ const ToolState = {
         // Botón derecho siempre es W/L
         const tool = e.button === 2 ? TOOL_IDS.WINDOWING : this._activeTool;
 
+        if (!this._permitidaEnEsteViewport(tool, viewport)) {
+            /* Se SUELTA el arrastre antes de salir. Si no, uno anterior
+               que no llego a su `mouseup` —soltar el boton fuera del
+               canvas— seguiria vivo, y el siguiente movimiento del raton
+               lo continuaria sobre esta celda, que es justo donde se
+               acaba de decir que no. */
+            this._drag = null;
+            return;
+        }
+
         this._drag = {
             tool,
             startX: pos.x, startY: pos.y,
@@ -53,6 +63,45 @@ const ToolState = {
 
         this._getHandler(tool)?.onDown?.(viewport, pos, this._drag);
         viewport.render();
+    },
+
+    /* ── Qué se puede hacer sobre un plano reconstruido ──────
+       Mirar sí; guardar todavía no.
+
+       Las mediciones se guardan por ÍNDICE DE CORTE AXIAL
+       (`MeasurementStore.add(viewport.state.sliceIndex, ...)`), y un
+       plano coronal no tiene índice de corte: el suyo se quedó en 0 y
+       nunca se mueve, porque `SeriesPanel.jumpTo` no carga frames en
+       las celdas MPR. Dejar pasar una ROI trazada sobre el coronal la
+       guardaría en el corte 0 del axial, y se dibujaría allí, encima
+       de otra anatomía, con sus cifras.
+
+       Eso es peor que no poder medir: una medición en el sitio
+       equivocado no se distingue de una correcta.
+
+       La sonda sí pasa, porque no guarda nada — lee un voxel y lo
+       enseña. Y mirar (ventana, desplazar, zoom) también.
+
+       Para levantar esto hace falta decidir dónde viven las
+       mediciones de un plano reconstruido y si entran en la
+       exportación de investigación. Es una decisión sobre el registro
+       del estudio, no un detalle de implementación. */
+    SOLO_MIRAR_EN_MPR: new Set([
+        TOOL_IDS.WINDOWING, TOOL_IDS.PAN, TOOL_IDS.ZOOM, TOOL_IDS.PROBE,
+    ]),
+
+    _permitidaEnEsteViewport(tool, viewport) {
+        const enPlano = viewport?.mprPlane && viewport.mprPlane !== 'axial';
+        if (!enPlano || this.SOLO_MIRAR_EN_MPR.has(tool)) return true;
+
+        if (typeof UI !== 'undefined') {
+            UI.showToast(
+                'Sobre el coronal y el sagital se puede mirar y sondear, ' +
+                'pero todavía no medir: una medición trazada aquí se ' +
+                'guardaría en el corte axial equivocado.',
+                'info', 5000);
+        }
+        return false;
     },
 
     onMouseMove(viewport, e) {

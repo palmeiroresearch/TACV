@@ -169,6 +169,40 @@ const RUIDO = ['favicon', 'sw.js', 'ServiceWorker', 'fallo de prueba'];
         cumple('con sincronizar encendido si van todas juntas',
             mapas.juntas && mapas.juntas.every(m => m === 'grayscale'), mapas.juntas);
 
+        /* ── Sobre el plano reconstruido: mirar si, guardar no ── */
+        /* Las mediciones se guardan por indice de corte AXIAL, y un
+           plano coronal no tiene. Dejar pasar una ROI trazada ahi la
+           guardaria en el corte 0 del axial y se dibujaria encima de
+           otra anatomia. */
+        const enPlano = JSON.parse(await cli.ev(`(() => {
+            const coronal = { mprPlane: 'coronal' };
+            const p = (t, v) => ToolState._permitidaEnEsteViewport(t, v);
+            return JSON.stringify({
+                sonda:     p(TOOL_IDS.PROBE, coronal),
+                ventana:   p(TOOL_IDS.WINDOWING, coronal),
+                zoom:      p(TOOL_IDS.ZOOM, coronal),
+                distancia: p(TOOL_IDS.DISTANCE, coronal),
+                roi:       p(TOOL_IDS.ELLIPSE, coronal),
+                nwu:       p(TOOL_IDS.NWU_LESION, coronal),
+                enAxial:   p(TOOL_IDS.ELLIPSE, { mprPlane: 'axial' }),
+                enNormal:  p(TOOL_IDS.ELLIPSE, {}),
+                giraIgual: MprViewport.prototype.rotateCW === Viewport.prototype.rotateCW,
+                tieneGeom: typeof MprViewport.prototype._geomMpr,
+                tieneSonda: typeof MprViewport.prototype.huEnCanvas,
+            });
+        })()`) || '{}');
+        cumple('sobre el coronal se puede sondear', enPlano.sonda === true, enPlano);
+        cumple('y mirar: ventana y zoom', enPlano.ventana === true && enPlano.zoom === true, enPlano);
+        cumple('pero NO medir distancias', enPlano.distancia === false, enPlano);
+        cumple('ni trazar ROI', enPlano.roi === false, enPlano);
+        cumple('ni ROI de NWU', enPlano.nwu === false, enPlano);
+        cumple('en el axial no se bloquea nada',
+            enPlano.enAxial === true && enPlano.enNormal === true, enPlano);
+        cumple('el MPR gira con los mismos botones que el axial',
+            enPlano.giraIgual === true, enPlano);
+        cumple('y tiene su propia geometria y su propia sonda',
+            enPlano.tieneGeom === 'function' && enPlano.tieneSonda === 'function', enPlano);
+
         /* ── La tira de cortes ─────────────────────────────── */
         await cli.ev(`window.__falsos = (n) => Array.from({ length: n }, (_, i) => ({
             cols: 16, rows: 16, pixelData: new Int16Array(256),

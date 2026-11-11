@@ -91,13 +91,12 @@ ToolHandlers[TOOL_IDS.PROBE] = {
         this._showHU(viewport, pos);
     },
     _showHU(viewport, pos) {
-        const imgPos = viewport.canvasToImage(pos.x, pos.y);
-        const f = viewport.state.frame;
-        if (!f) return;
-        const x = Math.round(imgPos.x), y = Math.round(imgPos.y);
-        if (x < 0 || x >= f.cols || y < 0 || y >= f.rows) return;
-        const raw = f.pixelData[y * f.cols + x];
-        const hu  = Math.round(raw * f.rescaleSlope + f.rescaleIntercept);
+        /* Se le pregunta al VIEWPORT. El axial lee de un frame 2D y el
+           MPR del volumen reconstruido; la herramienta no tiene por que
+           saber de cual de los dos se trata. */
+        const valor = viewport.huEnCanvas(pos.x, pos.y);
+        if (valor == null) return;
+        const hu = Math.round(valor);
 
         const tooltip = document.getElementById('probeTooltip');
         tooltip.textContent = `HU: ${hu}`;
