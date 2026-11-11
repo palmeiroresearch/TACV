@@ -27,14 +27,63 @@ const MeasurementsPanel = {
 
     toggle() { this._open ? this.close() : this.open(); },
 
+    /**
+     * Las mediciones hechas sobre un plano reconstruido.
+     *
+     * Van en grupos aparte y DESPUES de los cortes, con su propio
+     * encabezado: no pertenecen a ningun corte axial, y ponerlas bajo
+     * uno —aunque fuera solo en la lista— es justo la confusion que
+     * todo lo demas evita. No llevan boton de «ir al corte» por lo
+     * mismo: no hay corte al que ir.
+     *
+     * El encabezado dice que la vertical es el espaciado entre cortes.
+     * Es la diferencia que hay que tener delante al leer el numero.
+     */
+    _gruposDePlano(planos) {
+        if (!planos.length) return '';
+
+        const porClave = new Map();
+        for (const m of planos) {
+            const k = m.clavePlano;
+            if (!porClave.has(k)) porClave.set(k, []);
+            porClave.get(k).push(m);
+        }
+
+        return [...porClave.entries()].map(([clave, items]) => {
+            const avisos = items.find(m => m.avisosEspaciado?.length)?.avisosEspaciado ?? [];
+            const marca = avisos.length
+                ? ` <span class="mp-note-badge" title="${this._escapeHtml(avisos.join(' | '))}">⚠</span>`
+                : '';
+            const rows = items.map(m => {
+                const { val, unit } = this._formatValue(m);
+                return `
+                <div class="mp-row">
+                    <span class="mp-badge" style="background:${this._typeColor(m.type)}"></span>
+                    <span class="mp-type">${this._typeLabel(m.type)}</span>
+                    <span class="mp-value" title="${val} ${unit}">${val} ${unit}</span>
+                    <span class="mp-actions">
+                        <button class="mp-btn delete" data-del="${m.id}" title="Eliminar">✕</button>
+                    </span>
+                </div>`;
+            }).join('');
+
+            const n = items.length;
+            return `
+            <div class="mp-slice-header" title="La vertical de un plano reconstruido es el espaciado entre cortes">
+                ${this._escapeHtml(clave)} · ${n} medición${n !== 1 ? 'es' : ''}${marca}</div>
+            ${rows}`;
+        }).join('');
+    },
+
     refresh() {
         const body = document.getElementById('mpBody');
         if (!body) return;
 
         const all   = MeasurementStore.getAll();
         const notes = MeasurementStore.getAllNotes();
+        const planos = MeasurementStore.getTodasDePlano();
 
-        if (!all.length && !notes.length) {
+        if (!all.length && !notes.length && !planos.length) {
             body.innerHTML = '<div class="mp-empty">No hay mediciones en este estudio</div>';
             return;
         }
@@ -89,7 +138,7 @@ const MeasurementsPanel = {
             <div class="mp-slice-header" data-goto="${sliceIdx}">Slice ${sliceIdx + 1}${countLabel}${badge}</div>
             ${rows}
             ${noteArea}`;
-        }).join('');
+        }).join('') + this._gruposDePlano(planos);
 
         body.querySelectorAll('[data-goto]').forEach(el => {
             el.addEventListener('click', () => SeriesPanel.jumpTo(parseInt(el.dataset.goto)));

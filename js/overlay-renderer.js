@@ -14,9 +14,19 @@ const OverlayRenderer = {
         this._sync(viewport);
         ctx.clearRect(0, 0, viewport.overlayCanvas.width, viewport.overlayCanvas.height);
 
-        // Viewports MPR sin frame (coronal/sagital) solo necesitan las guías cruzadas
+        /* Los planos reconstruidos no tienen frame: ni marcadores de
+           orientacion ni barra de escala ni overlay del detector, que
+           se calculan todos a partir de uno. Lo que si tienen es su
+           propia guia cruzada y sus propias mediciones. */
         if (!viewport.state.frame) {
-            if (viewport.mprPlane !== undefined) this.drawMprCrosshair(viewport);
+            if (viewport.mprPlane !== undefined) {
+                this.drawMprCrosshair(viewport);
+                this.drawMeasurements(viewport);
+                this.drawLiveMeasurement(viewport);
+                if (viewport.state.activeTool === TOOL_IDS.PROBE) {
+                    this.drawCrosshair(viewport);
+                }
+            }
             return;
         }
 
@@ -212,11 +222,15 @@ const OverlayRenderer = {
 
     /* ── Mediciones guardadas ────────────────────────── */
     drawMeasurements(viewport) {
-        // Las mediciones se guardan en coordenadas del plano axial —
-        // no se proyectan al coronal/sagital (no hay transformación 3D).
-        if (viewport.mprPlane && viewport.mprPlane !== 'axial') return;
-        const items = MeasurementStore.get(viewport.state.sliceIndex);
-        items.forEach(m => this._drawMeasurement(viewport, m));
+        /* Se le pregunta al VIEWPORT cuales son las suyas.
+
+           Antes esto salía de `MeasurementStore.get(sliceIndex)` y los
+           planos reconstruidos se descartaban de plano, porque una ROI
+           axial no se proyecta al coronal. Sigue sin proyectarse: lo
+           que se dibuja aquí son las mediciones hechas SOBRE este
+           plano, que viven en su propio espacio y en sus propias
+           coordenadas. */
+        viewport.medicionesAqui().forEach(m => this._drawMeasurement(viewport, m));
     },
 
     _drawMeasurement(viewport, m) {

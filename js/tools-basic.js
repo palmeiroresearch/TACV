@@ -46,7 +46,7 @@ ToolHandlers[TOOL_IDS.WINDOWING] = {
 ToolHandlers[TOOL_IDS.POINTER] = {
     onDown(viewport, pos, drag) {
         const imgPos = viewport.canvasToImage(pos.x, pos.y);
-        const hit = MeasurementStore.hitTest(viewport.state.sliceIndex, imgPos.x, imgPos.y);
+        const hit = viewport.hitTestAqui(imgPos.x, imgPos.y);
         if (hit) {
             MeasurementStore.selectOnly(hit.id);
         } else {
@@ -55,20 +55,24 @@ ToolHandlers[TOOL_IDS.POINTER] = {
     },
     onDrag(viewport, pos, dx, dy, drag) {
         // Mover medición seleccionada
-        const items = MeasurementStore.get(viewport.state.sliceIndex);
-        const sel   = items.find(m => m.selected);
+        const sel = viewport.medicionesAqui().find(m => m.selected);
         if (!sel) return;
-        const imgDx = dx / ((viewport.state.zoom || 1) * Math.min(
-            viewport.glCanvas.offsetWidth  / (viewport.state.frame?.cols || 512),
-            viewport.glCanvas.offsetHeight / (viewport.state.frame?.rows || 512)
-        ));
-        const imgDy = dy / ((viewport.state.zoom || 1) * Math.min(
-            viewport.glCanvas.offsetWidth  / (viewport.state.frame?.cols || 512),
-            viewport.glCanvas.offsetHeight / (viewport.state.frame?.rows || 512)
-        ));
-        this._shiftMeasurement(sel, imgDx, imgDy);
+
+        /* El desplazamiento se saca pasando los DOS puntos del gesto
+           por `canvasToImage` y restando.
+
+           Antes se dividía el desplazamiento de pantalla por una escala
+           calculada a mano con `frame.cols`/`frame.rows`, y eso
+           ignoraba la rotación y los volteos: con la imagen girada 90°,
+           arrastrar hacia la derecha movía la medición hacia abajo.
+           También daba por hecho que había un frame, que es justo lo
+           que un plano reconstruido no tiene. */
+        const antes   = viewport.canvasToImage(pos.x - dx, pos.y - dy);
+        const despues = viewport.canvasToImage(pos.x, pos.y);
+        this._shiftMeasurement(sel, despues.x - antes.x, despues.y - antes.y);
         MeasurementStore.update(sel.id, sel);
     },
+
     _shiftMeasurement(m, dx, dy) {
         const shiftPt = (p) => p && (p.x += dx, p.y += dy);
         switch (m.type) {

@@ -20,7 +20,10 @@ ToolHandlers[TOOL_IDS.DISTANCE] = {
         const f    = viewport.state.frame;
         const dist = MeasurementStore.computeDistance(drag.data.p1, p2, viewport.espaciadoDeMedicion());
         if (dist < 2) { viewport.state.liveMeasurement = null; return; }
-        MeasurementStore.add(viewport.state.sliceIndex, {
+        /* `guardarMedicion` y no `MeasurementStore.add(sliceIndex)`:
+           sobre un plano reconstruido no hay indice de corte, y la
+           medicion va a su propio espacio. */
+        viewport.guardarMedicion({
             type: 'distance',
             p1: drag.data.p1, p2,
             distanceMm: dist,
@@ -48,7 +51,7 @@ ToolHandlers[TOOL_IDS.ANGLE] = {
             const deg = MeasurementStore.computeAngle(
                 this._pending.p1, this._pending.vertex, p2,
                 viewport.espaciadoDeMedicion());
-            MeasurementStore.add(viewport.state.sliceIndex, {
+            viewport.guardarMedicion({
                 type: 'angle',
                 p1: this._pending.p1,
                 vertex: this._pending.vertex,

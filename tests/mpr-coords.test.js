@@ -364,3 +364,137 @@ test('sin volumen no hay geometría, y no revienta', () => {
         assert.deepEqual(MprVolume.getDims().depth, previo.depth);
     }
 });
+
+/* ════════════════════════════════════════════════════════════
+   Dónde viven las mediciones de un plano
+
+   La decisión, por escrito y comprobada: en su propio espacio,
+   nunca en la lista de cortes axiales. De esa lista salen el
+   bloque de ROI de la exportación y, de ahí, el NWU, el volumen
+   por planimetría y el ABC/2. Una medida tomada sobre un coronal
+   no pertenece a ningún corte y no puede entrar en esas cuentas.
+   ════════════════════════════════════════════════════════════ */
+
+function conPlano(plano, fraccion) {
+    const v = { plano, rotation: 0, cw: 800, ch: 800,
+                zoom: 1, panX: 0, panY: 0, fraccion };
+    const c = celda(v);
+    c.state.sliceIndex = 0;   // el que tendría de verdad: nunca se mueve
+    return c;
+}
+
+test('una medición de plano NO entra en la lista de cortes axiales', () => {
+    /* El invariante que protege las cifras del estudio. */
+    MeasurementStore.init('prueba-planos');
+    MeasurementStore._store.clear();
+    MeasurementStore._planos.clear();
+
+    MeasurementStore.add(0, { type: 'distance', distanceMm: 11 });
+    conPlano('coronal', 0.5).guardarMedicion({ type: 'distance', distanceMm: 22 });
+
+    const axiales = MeasurementStore.getAll();
+    const dePlano = MeasurementStore.getTodasDePlano();
+
+    assert.equal(axiales.length, 1, 'se coló una medición de plano entre las axiales');
+    assert.equal(axiales[0].distanceMm, 11);
+    assert.equal(dePlano.length, 1);
+    assert.equal(dePlano[0].distanceMm, 22);
+    assert.equal(MeasurementStore.get(0).length, 1,
+        'la del coronal acabó en el corte 0, que es un corte de verdad');
+});
+
+test('se guarda con su plano, su índice, su espaciado y sus avisos', () => {
+    MeasurementStore._planos.clear();
+    const c = conPlano('coronal', 0.5);
+    const m = c.guardarMedicion({ type: 'distance', distanceMm: 7 });
+
+    assert.equal(m.plano, 'coronal');
+    assert.equal(m.indice, c.indiceDePlano());
+    assert.deepEqual([...m.espaciadoPlano], [SP_Z, SP_X]);
+    assert.ok(Array.isArray(m.avisosEspaciado),
+        'sin los avisos del volumen, nadie sabría si la vertical era de fiar');
+});
+
+test('el índice del plano es discreto: mover un pelo no esconde nada', () => {
+    /* Si la clave fuera la fracción continua, deslizar el plano un
+       milímetro dejaría las mediciones en un sitio al que no se puede
+       volver. Un índice de vóxel es la misma imagen reconstruida. */
+    const a = conPlano('coronal', 0.500).indiceDePlano();
+    const b = conPlano('coronal', 0.5001).indiceDePlano();
+    assert.equal(a, b);
+
+    const lejos = conPlano('coronal', 0.9).indiceDePlano();
+    assert.notEqual(a, lejos, 'dos planos distintos comparten clave');
+});
+
+test('coronal y sagital no comparten clave aunque coincida el índice', () => {
+    MeasurementStore._planos.clear();
+    conPlano('coronal', 0.5).guardarMedicion({ type: 'distance', distanceMm: 1 });
+    conPlano('sagital', 0.5).guardarMedicion({ type: 'distance', distanceMm: 2 });
+
+    const cor = conPlano('coronal', 0.5).medicionesAqui();
+    const sag = conPlano('sagital', 0.5).medicionesAqui();
+    assert.equal(cor.length, 1);
+    assert.equal(sag.length, 1);
+    assert.notEqual(cor[0].distanceMm, sag[0].distanceMm);
+});
+
+test('borrar y editar funcionan igual se haya medido donde se haya medido', () => {
+    MeasurementStore._store.clear();
+    MeasurementStore._planos.clear();
+    const axial = MeasurementStore.add(0, { type: 'distance', distanceMm: 5 });
+    const plano = conPlano('coronal', 0.5).guardarMedicion({ type: 'distance', distanceMm: 6 });
+
+    assert.notEqual(axial.id, plano.id, 'los identificadores se repiten entre almacenes');
+
+    assert.equal(MeasurementStore.update(plano.id, { distanceMm: 60 }), true);
+    assert.equal(MeasurementStore.getTodasDePlano()[0].distanceMm, 60);
+
+    assert.equal(MeasurementStore.delete(plano.id), true);
+    assert.equal(MeasurementStore.getTodasDePlano().length, 0);
+    assert.equal(MeasurementStore.getAll().length, 1, 'se llevó por delante la axial');
+});
+
+test('no se mezclan entre series', () => {
+    /* Las de un caso no pueden aparecer en el siguiente: es el mismo
+       fallo que tenía la confirmación de la línea media. */
+    MeasurementStore._store.clear();
+    MeasurementStore._planos.clear();
+
+    conPlano('coronal', 0.5).guardarMedicion({ type: 'distance', distanceMm: 42 });
+    MeasurementStore.saveForSeries('serie-A');
+
+    MeasurementStore.loadForSeries('serie-B');
+    assert.equal(MeasurementStore.getTodasDePlano().length, 0,
+        'la medición del caso anterior sigue ahí');
+
+    MeasurementStore.loadForSeries('serie-A');
+    assert.equal(MeasurementStore.getTodasDePlano()[0].distanceMm, 42,
+        'al volver al caso, su medición se perdió');
+});
+
+test('sobreviven a una recarga, como las axiales', () => {
+    MeasurementStore._store.clear();
+    MeasurementStore._planos.clear();
+    conPlano('sagital', 0.25).guardarMedicion({ type: 'angle', angleDeg: 33 });
+
+    /* Lo que `_persist` manda a IndexedDB, releído por `restore`. */
+    const serializado = {};
+    MeasurementStore._store.forEach((arr, k) => { serializado[k] = arr; });
+    const planos = {};
+    MeasurementStore._planos.forEach((arr, k) => { planos[k] = arr; });
+    serializado['_planos'] = planos;
+
+    MeasurementStore._planos.clear();
+    MeasurementStore._store.clear();
+    sandbox.Storage.loadMeasurements = () => Promise.resolve(serializado);
+
+    return MeasurementStore.restore('prueba-planos').then(() => {
+        const todas = MeasurementStore.getTodasDePlano();
+        assert.equal(todas.length, 1);
+        assert.equal(todas[0].angleDeg, 33);
+        assert.equal(todas[0].plano, 'sagital');
+        assert.equal(MeasurementStore.getAll().length, 0,
+            'al releer acabaron entre las axiales');
+    });
+});

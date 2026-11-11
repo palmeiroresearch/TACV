@@ -486,6 +486,27 @@ class Viewport {
     }
 
     /**
+     * Guarda una medicion donde corresponda a ESTE viewport.
+     *
+     * El axial la guarda por indice de corte. Un plano reconstruido no
+     * tiene indice de corte y la guarda en su propio espacio — ver
+     * `MprViewport`. La herramienta no tiene por que saber cual es.
+     */
+    guardarMedicion(m) {
+        return MeasurementStore.add(this.state.sliceIndex, m);
+    }
+
+    /** Las mediciones que se ven en este viewport. */
+    medicionesAqui() {
+        return MeasurementStore.get(this.state.sliceIndex);
+    }
+
+    /** Que medicion de ESTE viewport cae bajo un punto de la imagen. */
+    hitTestAqui(ix, iy, radio = 8) {
+        return MeasurementStore.hitTestEn(this.medicionesAqui(), ix, iy, radio);
+    }
+
+    /**
      * Milimetros por pixel, en el orden del tag DICOM PixelSpacing:
      * [filas, columnas] = [vertical, horizontal].
      *

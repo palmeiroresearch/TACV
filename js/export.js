@@ -391,6 +391,17 @@ ${sliceSections}
             midlineShift: results.septa,
             midlines:     results.midlines,
             measurements,
+            /* Las mediciones sobre planos reconstruidos van APARTE, no
+               dentro de `measurements`.
+
+               `measurements` es lo que alimenta el bloque de ROI, y de
+               ese bloque salen el NWU, el volumen por planimetria y el
+               ABC/2. Una medida tomada sobre un coronal no pertenece a
+               ningun corte y no puede entrar en esas cuentas. Tampoco
+               se tira: sale en su propio bloque, con sus columnas, y
+               con los avisos de espaciado que tenia el volumen cuando
+               se midio. */
+            planos: MeasurementStore.getTodasDePlano(),
             notes: MeasurementStore.getAllNotes(),
         };
     },
@@ -555,6 +566,29 @@ ${sliceSections}
                 q(mm.appVersion || ''),
                 q(this._coordsOf(mm)),
             ].join(','));
+        }
+
+        /* ── Bloque 7: mediciones sobre planos reconstruidos ──
+           Separado del bloque de ROI a proposito: ver `planos` en
+           `buildResearchDocument`. */
+        if (doc.planos?.length) {
+            lines.push('');
+            lines.push('SECCION,Plano,Indice,Tipo,Valor,Unidad,' +
+                       'Espaciado_vertical_mm,Espaciado_horizontal_mm,' +
+                       'Avisos_espaciado,Coordenadas_px');
+            for (const pm of doc.planos) {
+                const esp = pm.espaciadoPlano || [];
+                let val = '', unit = '';
+                if (pm.type === 'distance') { val = num(pm.distanceMm, 2); unit = 'mm'; }
+                else if (pm.type === 'angle') { val = num(pm.angleDeg, 1); unit = 'grados'; }
+                lines.push([
+                    'PLANO_RECONSTRUIDO', q(pm.plano), pm.indice, q(pm.type),
+                    q(val), q(unit),
+                    num(esp[0], 3), num(esp[1], 4),
+                    q((pm.avisosEspaciado || []).join(' | ')),
+                    q(this._coordsOf(pm)),
+                ].join(','));
+            }
         }
 
         const name = `tacv_${m.caseCode || 'caso'}_${

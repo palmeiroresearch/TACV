@@ -11,7 +11,45 @@ const MeasurementStore = {
     _notes: new Map(),  // sliceIndex → { text, updatedAt }
     _nextId: 1,
     _sessionId: null,
-    _seriesCache: new Map(), // seriesUid → { data, nextId, notes }
+    _seriesCache: new Map(), // seriesUid → { data, nextId, notes, planos }
+
+    /* ════════════════════════════════════════════════════════
+       Las mediciones sobre un PLANO RECONSTRUIDO van aparte
+
+       `clave de plano` → Measurement[], donde la clave es el
+       plano y el indice del voxel fijo: "coronal@247".
+
+       Por que no van en `_store` con las demas:
+
+       1. `_store` se indexa por CORTE AXIAL, y un plano coronal
+          no tiene corte: los cruza todos. Meterlas ahi obligaria
+          a inventarle un indice, y el unico disponible es el 0 —
+          que es un corte de verdad, con su anatomia y sus
+          mediciones.
+
+       2. No son la misma clase de medida. La vertical de un
+          coronal ES el espaciado entre cortes, que puede venir
+          de un primer par que miente, de un gantry inclinado o
+          de cortes solapados. Una distancia medida ahi arrastra
+          esa incertidumbre; una medida dentro de un corte axial,
+          no. Mezclarlas borraria la diferencia justo donde
+          importa.
+
+       3. Todo el modelo de investigacion —NWU, volumen por
+          planimetria, ABC/2— lee del bloque de ROI axiales. Si
+          una ROI coronal pudiera aparecer ahi, entraria en esas
+          cuentas sin que nadie lo decidiera.
+
+       No se pierden: salen en la exportacion, en su propio
+       bloque y con sus propias columnas. Visibles, y nunca
+       confundibles con una ROI axial.
+       ════════════════════════════════════════════════════════ */
+    _planos: new Map(),
+
+    /** La clave de un plano: su nombre y el indice del voxel fijo. */
+    clavePlano(plano, indice) {
+        return `${plano}@${indice}`;
+    },
 
     init(sessionId) {
         this._sessionId = sessionId || ('session_' + Date.now());
@@ -36,6 +74,38 @@ const MeasurementStore = {
         return this._store.get(sliceIndex) || [];
     },
 
+    /* ── Mediciones de un plano reconstruido ───────────── */
+
+    addEnPlano(plano, indice, measurement) {
+        const clave = this.clavePlano(plano, indice);
+        const m = {
+            ...measurement,
+            id:        this._nextId++,
+            plano, indice, clavePlano: clave,
+            createdAt: Date.now(),
+            selected:  false,
+        };
+        if (!this._planos.has(clave)) this._planos.set(clave, []);
+        this._planos.get(clave).push(m);
+        this._persist();
+        return m;
+    },
+
+    getDePlano(plano, indice) {
+        return this._planos.get(this.clavePlano(plano, indice)) || [];
+    },
+
+    getTodasDePlano() {
+        const all = [];
+        this._planos.forEach(arr => all.push(...arr));
+        return all.sort((a, b) => a.createdAt - b.createdAt);
+    },
+
+    /** Los dos almacenes, para lo que vale igual en ambos. */
+    _todosLosArrays() {
+        return [...this._store.values(), ...this._planos.values()];
+    },
+
     getAll() {
         const all = [];
         this._store.forEach(arr => all.push(...arr));
@@ -43,7 +113,10 @@ const MeasurementStore = {
     },
 
     update(id, fields) {
-        for (const [, arr] of this._store) {
+        /* Los dos almacenes: los identificadores son unicos entre
+           ambos —salen del mismo contador— asi que borrar y editar
+           funcionan igual se haya medido donde se haya medido. */
+        for (const arr of this._todosLosArrays()) {
             const m = arr.find(x => x.id === id);
             if (m) { Object.assign(m, fields); this._persist(); return true; }
         }
@@ -51,13 +124,15 @@ const MeasurementStore = {
     },
 
     delete(id) {
-        for (const [key, arr] of this._store) {
-            const idx = arr.findIndex(x => x.id === id);
-            if (idx !== -1) {
-                arr.splice(idx, 1);
-                if (!arr.length) this._store.delete(key);
-                this._persist();
-                return true;
+        for (const mapa of [this._store, this._planos]) {
+            for (const [key, arr] of mapa) {
+                const idx = arr.findIndex(x => x.id === id);
+                if (idx !== -1) {
+                    arr.splice(idx, 1);
+                    if (arr.length === 0) mapa.delete(key);
+                    this._persist();
+                    return true;
+                }
             }
         }
         return false;
@@ -232,7 +307,11 @@ const MeasurementStore = {
 
     /* ── Hit test — click cerca de una medición ──────── */
     hitTest(sliceIndex, imageX, imageY, radius = 8) {
-        const items = this.get(sliceIndex);
+        return this.hitTestEn(this.get(sliceIndex), imageX, imageY, radius);
+    },
+
+    /** El mismo test, sobre una lista cualquiera: sirve para un plano. */
+    hitTestEn(items, imageX, imageY, radius = 8) {
         for (let i = items.length - 1; i >= 0; i--) {
             const m = items[i];
             if (this._isNear(m, imageX, imageY, radius)) return m;
@@ -384,20 +463,32 @@ const MeasurementStore = {
         this._store.forEach((arr, key) => { data[key] = arr.map(m => ({ ...m })); });
         const notes = {};
         this._notes.forEach((n, k) => { notes[k] = n; });
-        this._seriesCache.set(uid, { data, nextId: this._nextId, notes });
+        const planos = {};
+        this._planos.forEach((arr, k) => { planos[k] = arr.map(m => ({ ...m })); });
+        this._seriesCache.set(uid, { data, nextId: this._nextId, notes, planos });
     },
 
     loadForSeries(uid) {
         this._store.clear();
         this._notes.clear();
+        this._planos.clear();
         const cached = uid ? this._seriesCache.get(uid) : null;
         if (cached) {
-            for (const [key, arr] of Object.entries(cached.data))
-                this._store.set(parseInt(key), arr);
+            for (const [key, arr] of Object.entries(cached.data)) {
+                const idx = parseInt(key);
+                /* Una clave que no sea un numero de corte no entra: de
+                   lo contrario acabaria como `NaN` en el mapa, y las
+                   mediciones de ese cubo no se recuperarian nunca. */
+                if (!Number.isNaN(idx)) this._store.set(idx, arr);
+            }
             this._nextId = cached.nextId;
             if (cached.notes) {
                 for (const [k, n] of Object.entries(cached.notes))
                     this._notes.set(parseInt(k), n);
+            }
+            if (cached.planos) {
+                for (const [k, arr] of Object.entries(cached.planos))
+                    this._planos.set(k, arr);
             }
         }
         Storage.dispatch('measurementsChanged', {});
@@ -419,6 +510,14 @@ const MeasurementStore = {
                 this._notes.forEach((n, k) => { notes[k] = n; });
                 serialized['_notes'] = notes;
             }
+            /* Bajo una clave reservada, igual que las notas. Al
+               releer, `parseInt('_planos')` es NaN y el bucle de
+               cortes la salta; se extrae aparte y a proposito. */
+            if (this._planos.size) {
+                const planos = {};
+                this._planos.forEach((arr, k) => { planos[k] = arr; });
+                serialized['_planos'] = planos;
+            }
             Storage.saveMeasurements(this._sessionId, serialized).catch(() => {});
         }, 500);
         Storage.dispatch('measurementsChanged', {});
@@ -433,6 +532,14 @@ const MeasurementStore = {
             for (const [k, n] of Object.entries(data['_notes']))
                 this._notes.set(parseInt(k), n);
             delete data['_notes'];
+        }
+        this._planos.clear();
+        if (data['_planos']) {
+            for (const [k, arr] of Object.entries(data['_planos'])) {
+                this._planos.set(k, arr);
+                arr.forEach(m => { if (m.id >= this._nextId) this._nextId = m.id + 1; });
+            }
+            delete data['_planos'];
         }
         this._store.clear();
         for (const [key, arr] of Object.entries(data)) {

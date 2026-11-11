@@ -66,28 +66,30 @@ const ToolState = {
     },
 
     /* ── Qué se puede hacer sobre un plano reconstruido ──────
-       Mirar sí; guardar todavía no.
 
-       Las mediciones se guardan por ÍNDICE DE CORTE AXIAL
-       (`MeasurementStore.add(viewport.state.sliceIndex, ...)`), y un
-       plano coronal no tiene índice de corte: el suyo se quedó en 0 y
-       nunca se mueve, porque `SeriesPanel.jumpTo` no carga frames en
-       las celdas MPR. Dejar pasar una ROI trazada sobre el coronal la
-       guardaría en el corte 0 del axial, y se dibujaría allí, encima
-       de otra anatomía, con sus cifras.
+       Se puede MEDIR GEOMETRÍA: distancia y ángulo. Las dos salen
+       de las coordenadas del plano y de su espaciado, y las dos
+       están comprobadas contra la matriz que va a la GPU.
 
-       Eso es peor que no poder medir: una medición en el sitio
-       equivocado no se distingue de una correcta.
+       No se puede trazar ROI —elipse, rectángulo, libre— ni nada
+       de NWU. No es prudencia: una ROI no es geometría, es una
+       ESTADÍSTICA de unidades Hounsfield, y la del visor sale de
+       `ResearchCore.maskStats` sobre el frame axial, con su
+       exclusión de padding y sus umbrales. Sobre un plano
+       reconstruido habría que escribir un camino paralelo que
+       produce exactamente las cifras que el estudio publica. Eso
+       no se escribe de pasada, y el protocolo no lo pide.
 
-       La sonda sí pasa, porque no guarda nada — lee un voxel y lo
-       enseña. Y mirar (ventana, desplazar, zoom) también.
+       Las anotaciones (flecha, texto) tampoco, por una razón más
+       sencilla: se guardan por índice de corte axial y todavía no
+       se han enrutado.
 
-       Para levantar esto hace falta decidir dónde viven las
-       mediciones de un plano reconstruido y si entran en la
-       exportación de investigación. Es una decisión sobre el registro
-       del estudio, no un detalle de implementación. */
+       Lo que sí pasa siempre: mirar (ventana, desplazar, zoom),
+       sondear —no guarda nada, lee un vóxel— y el puntero, para
+       poder seleccionar y borrar lo que se haya medido. */
     SOLO_MIRAR_EN_MPR: new Set([
         TOOL_IDS.WINDOWING, TOOL_IDS.PAN, TOOL_IDS.ZOOM, TOOL_IDS.PROBE,
+        TOOL_IDS.POINTER, TOOL_IDS.DISTANCE, TOOL_IDS.ANGLE,
     ]),
 
     _permitidaEnEsteViewport(tool, viewport) {
@@ -96,9 +98,9 @@ const ToolState = {
 
         if (typeof UI !== 'undefined') {
             UI.showToast(
-                'Sobre el coronal y el sagital se puede mirar y sondear, ' +
-                'pero todavía no medir: una medición trazada aquí se ' +
-                'guardaría en el corte axial equivocado.',
+                'Sobre el coronal y el sagital se pueden medir distancias y ' +
+                'ángulos, pero no trazar ROI: las estadísticas de unidades ' +
+                'Hounsfield se calculan sobre el corte axial.',
                 'info', 5000);
         }
         return false;

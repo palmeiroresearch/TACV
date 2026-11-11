@@ -312,6 +312,52 @@ class MprViewport extends Viewport {
                 this.mprPlane === 'coronal' ? dims.spacingX : dims.spacingY];
     }
 
+    /**
+     * El indice del voxel FIJO del plano: la «posicion» del coronal o
+     * del sagital dentro del volumen.
+     *
+     * Es el equivalente del indice de corte del axial, y por eso se usa
+     * como clave de las mediciones. Entero y no la fraccion continua: si
+     * la clave fuera la fraccion, mover un pelo el deslizador dejaria
+     * las mediciones en un plano al que ya no se puede volver. Un
+     * indice es la misma imagen reconstruida.
+     */
+    indiceDePlano() {
+        const d = MprVolume.getDims();
+        if (!d) return 0;
+        // Coronal: el eje fijo es Y (filas). Sagital: X (columnas).
+        const tam = this.mprPlane === 'coronal' ? d.height : d.width;
+        return Math.min(tam - 1, Math.max(0, Math.floor(this._sliceFraction * tam)));
+    }
+
+    guardarMedicion(m) {
+        if (this.mprPlane === 'axial') return super.guardarMedicion(m);
+
+        /* La medicion se lleva consigo el espaciado con el que se
+           midio Y los avisos del volumen.
+
+           La vertical de un plano reconstruido ES la distancia entre
+           cortes, y esa distancia puede venir de un gantry inclinado,
+           de un hueco en la serie o de cortes solapados. Una distancia
+           medida aqui arrastra esa incertidumbre; una medida dentro de
+           un corte axial, no.
+
+           Va en la medicion y no se consulta al exportar porque el
+           volumen puede reconstruirse distinto despues: lo que vale es
+           el estado en el que se tomo la cifra. */
+        const d = MprVolume.getDims();
+        return MeasurementStore.addEnPlano(this.mprPlane, this.indiceDePlano(), {
+            ...m,
+            espaciadoPlano: this.espaciadoDeMedicion(),
+            avisosEspaciado: [...(d?.spacingZWarnings ?? [])],
+        });
+    }
+
+    medicionesAqui() {
+        if (this.mprPlane === 'axial') return super.medicionesAqui();
+        return MeasurementStore.getDePlano(this.mprPlane, this.indiceDePlano());
+    }
+
     canvasToImage(cx, cy) {
         const g = this._geomMpr(this.glCanvas.offsetWidth  || this.glCanvas.width,
                                 this.glCanvas.offsetHeight || this.glCanvas.height);
