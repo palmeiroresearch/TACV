@@ -1,0 +1,79 @@
+# Cloudflare Pages — reglas de caché del borde.
+#
+# Lo más importante de la migración, y lo que no da ningún error si falta.
+#
+# El borde de Cloudflare es mucho más agresivo que el de GitHub Pages, y en
+# este visor **ningún archivo lleva hash en el nombre**: una versión nueva
+# reutiliza exactamente las mismas URL que la anterior. Sin estas reglas,
+# Cloudflare seguiría sirviendo la versión vieja durante horas aunque el
+# despliegue haya terminado bien.
+#
+# Por eso casi todo se revalida en vez de cachearse. El coste real es bajo: el
+# service worker sirve el visor desde su propia caché, la red solo se toca en
+# la primera carga y al comprobar actualizaciones, y un 304 son unos cientos de
+# bytes.
+#
+# Sintaxis: un solo comodín `*` por regla. Las reglas más específicas van
+# DESPUÉS de las generales, que es el orden en el que ganan.
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+
+# ── El service worker ───────────────────────────────────────────────────────
+#
+# La regla que no se puede equivocar. Es quien decide cuándo se actualiza el
+# visor: cacheado, el worker viejo sigue mandando y nadie recibe una versión
+# nueva nunca.
+#
+# Y aquí hay algo propio de este proyecto. Con el modo investigación activo el
+# service worker CONGELA las actualizaciones a propósito, para que el código no
+# cambie a mitad de una sesión de medición. Esa congelación se levanta sola al
+# salir del modo, y entonces el visor tiene que poder enterarse de que hay
+# versión nueva. Si el borde sirviera un `sw.js` viejo, el visor no se
+# enteraría — y seguiría sellando mediciones con un número de versión que ya no
+# corresponde al código que las produjo.
+
+/sw.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+# ── El armazón ──────────────────────────────────────────────────────────────
+#
+# `js/` y `css/` NO pueden marcarse inmutables: no llevan hash. `lib/` tampoco
+# —son dos librerías que casi nunca cambian, pero el día que cambien tienen que
+# llegar— y `index.html` es lo que anuncia que hay versión nueva.
+
+/
+  Cache-Control: public, max-age=0, must-revalidate
+
+/index.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+/js/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+/css/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+/lib/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+# ── Lo que sí se puede cachear ──────────────────────────────────────────────
+#
+# Las fuentes self-hosted son los archivos más pesados del sitio y no cambian
+# nunca: la familia es fija y el nombre también. Una semana.
+#
+# Va DESPUÉS de `/css/*` a propósito: es la regla más específica y tiene que
+# ganar.
+
+/css/fonts/*
+  Cache-Control: public, max-age=604800
+
+# Los iconos y el manifiesto cambian cada varios meses, y un día de desfase en
+# un icono no le hace daño a nadie.
+
+/icons/*
+  Cache-Control: public, max-age=86400
+
+/manifest.json
+  Cache-Control: public, max-age=86400

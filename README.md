@@ -115,10 +115,16 @@ git push origin main --follow-tags
 
 La versión vive en cuatro sitios que deben coincidir —`package.json`,
 `APP_VERSION`, `CACHE_NAME` y `CACHE_VERSION` de `sw.js`—. El script lo
-comprueba, y también que todo lo que referencia `index.html` exista y esté en
-la caché del service worker. Si `CACHE_VERSION` se queda atrás, el despliegue
-parece correcto pero nadie recibe la actualización: el service worker sigue
-sirviendo la versión vieja y no hay ningún error que mirar.
+comprueba, y también que todo lo que referencia `index.html` exista, que esté
+en la caché del service worker, y que `_headers` no deje el `sw.js` cacheado en
+el borde de Cloudflare.
+
+Las tres cosas fallan igual: el despliegue parece correcto y nadie recibe la
+actualización, sin ningún error que mirar.
+
+El sitio se publica en **Cloudflare Pages** desde la raíz del repositorio, sin
+paso de compilación. Los ajustes del panel y el orden de la migración están en
+[DESPLIEGUE.md](DESPLIEGUE.md).
 
 ---
 

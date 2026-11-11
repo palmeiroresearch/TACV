@@ -17,6 +17,11 @@
    olvida, el despliegue "funciona" pero nadie recibe nada: el service
    worker sigue sirviendo la versión vieja desde su caché, y eso no da
    ningún error que mirar.
+
+   Desde la migración a Cloudflare hay un segundo camino para el mismo
+   fallo, y también se comprueba aquí: si `_headers` deja el `sw.js`
+   cacheado en el borde, da igual que CACHE_VERSION haya subido — el
+   navegador pide el worker nuevo y Cloudflare le devuelve el viejo.
    ============================================================ */
 
 const fs   = require('node:fs');
@@ -83,7 +88,65 @@ function comprobar() {
         }
     }
 
+    problemas.push(...comprobarCabeceras());
+
     return { problemas, version: v };
+}
+
+/* ── Las cabeceras del borde ────────────────────────────────
+   Mismo tipo de fallo que la versión del service worker: si faltan, el
+   despliegue sale verde, el sitio carga, y las actualizaciones dejan de
+   llegar sin que nada lo indique.
+
+   En este visor NINGÚN archivo lleva hash en el nombre, así que una
+   versión nueva reutiliza exactamente las mismas URL. El borde de
+   Cloudflare es agresivo: sin estas reglas sirve la versión vieja
+   durante horas. Y el `sw.js` es el peor de todos, porque es quien
+   decide si hay actualización.
+
+   Estas rutas TIENEN que revalidar. No se comprueba el resto del
+   archivo: lo que se protege es lo que rompe en silencio. */
+const RUTAS_QUE_REVALIDAN = ['/sw.js', '/index.html', '/', '/js/*', '/css/*', '/lib/*'];
+
+function comprobarCabeceras() {
+    const problemas = [];
+    const ruta = path.join(RAIZ, '_headers');
+    if (!fs.existsSync(ruta)) {
+        return ['falta `_headers`: sin él Cloudflare servirá versiones viejas ' +
+                'durante horas y las actualizaciones no llegarán (ver DESPLIEGUE.md)'];
+    }
+
+    /* Se parsea a mano: una línea sin sangrar que empieza por `/` abre una
+       regla, y las sangradas de debajo son sus cabeceras. */
+    const reglas = new Map();
+    let actual = null;
+    for (const cruda of leer('_headers').split('\n')) {
+        const linea = cruda.replace('\r', '');
+        if (!linea.trim() || linea.trim().startsWith('#')) continue;
+        if (!linea.startsWith(' ') && !linea.startsWith('\t')) {
+            actual = linea.trim();
+            if (!reglas.has(actual)) reglas.set(actual, []);
+        } else if (actual) {
+            reglas.get(actual).push(linea.trim().toLowerCase());
+        }
+    }
+
+    for (const r of RUTAS_QUE_REVALIDAN) {
+        const cabeceras = reglas.get(r);
+        if (!cabeceras) {
+            problemas.push(`_headers no tiene regla para "${r}", que cambia sin ` +
+                           'cambiar de nombre');
+            continue;
+        }
+        const cc = cabeceras.find(h => h.startsWith('cache-control:')) || '';
+        const revalida = cc.includes('max-age=0') || cc.includes('no-cache')
+                      || cc.includes('no-store');
+        if (!revalida) {
+            problemas.push(`_headers deja "${r}" cacheado (${cc || 'sin Cache-Control'}): ` +
+                           'una versión nueva reutiliza esa misma URL');
+        }
+    }
+    return problemas;
 }
 
 /* ── Pruebas ───────────────────────────────────────────────── */
@@ -148,7 +211,8 @@ if (previo.problemas.length) {
     if (arg) { console.log('  No se sube la versión hasta arreglarlos.\n'); process.exit(1); }
 } else {
     console.log(`  Versión actual: ${previo.version} — los cuatro sitios coinciden,`);
-    console.log('  nada referenciado falta y el service worker los precachea todos.');
+    console.log('  nada referenciado falta, el service worker los precachea todos');
+    console.log('  y `_headers` impide que el borde sirva una versión vieja.');
 }
 
 if (!arg) {
