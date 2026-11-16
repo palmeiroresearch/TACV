@@ -120,16 +120,64 @@ const ASSETS = [
     './icons/favicon-16.png',
 ];
 
+/* ── Respuestas redirigidas ──────────────────────────────────
+   Safari NO acepta que una navegación se sirva con una respuesta que
+   viene de una redirección: da «Response served by service worker has
+   redirections» y la página no carga, ni con red ni sin ella. Chromium
+   aplica la misma regla y muestra su página de error.
+
+   Cloudflare Pages redirige `/index.html` → `/` con un 308 (GitHub
+   Pages no lo hacía). `cache.addAll` sigue esa redirección y guarda la
+   respuesta MARCADA como redirigida bajo la clave `/index.html`, que es
+   justo donde arranca la app instalada (`start_url`). El visor dejaba
+   de abrir en el iPad, y como es la caché la que lo sirve, tener red no
+   lo arreglaba.
+
+   La respuesta se reconstruye con el mismo cuerpo, estado y cabeceras:
+   lo único que se pierde es la marca de «vengo de una redirección». Se
+   hace al GUARDAR y al SERVIR — al guardar para que la caché nueva nazca
+   limpia, y al servir por si queda alguna entrada vieja. Es lo mismo que
+   hace Workbox. Se copia con `blob()` y no pasando el `body` en stream
+   porque Safari ha tenido fallos con lo segundo, y aquí los archivos son
+   pequeños. */
+async function sinRedireccion(res) {
+    if (!res || !res.redirected) return res;
+    return new Response(await res.blob(), {
+        status: res.status, statusText: res.statusText, headers: res.headers,
+    });
+}
+
 /* ── Install: pre-cachear todo ───────────────────────────── */
 self.addEventListener('install', (e) => {
-    e.waitUntil(
-        caches.open(CACHE_NAME)
-            .then((cache) => cache.addAll(ASSETS))
-            .then(() => {
-                // No hacemos skipWaiting aquí — esperamos aprobación del usuario
-                // excepto en la primera instalación (sin controller previo)
-            })
-    );
+    e.waitUntil((async () => {
+        /* Lo que hacía `cache.addAll`, pero limpiando redirecciones.
+           Primero se piden TODOS y solo después se guarda nada, para
+           conservar lo que `addAll` garantizaba: si un solo archivo
+           falla, la instalación entera falla y no queda una caché a
+           medias que el visor creería completa.
+
+           El cuerpo se lee EN CUANTO LLEGA cada respuesta, no al
+           guardar. La primera versión de esto lo dejaba para el final y
+           se quedaba instalando para siempre: el navegador no libera una
+           conexión hasta leer el cuerpo, con HTTP/1.1 hay seis por
+           servidor, y seis respuestas sin leer bloquean todas las
+           peticiones que vienen detrás. `addAll` no tiene ese problema
+           porque va volcando cada cuerpo en la caché según llega.
+
+           Leído el cuerpo, la respuesta se reconstruye siempre, y así
+           además sale sin la marca de redirección. */
+        const respuestas = await Promise.all(ASSETS.map(async (url) => {
+            const res = await fetch(url);
+            if (!res.ok) throw new Error(`precache: ${url} respondió ${res.status}`);
+            return [url, new Response(await res.blob(), {
+                status: res.status, statusText: res.statusText, headers: res.headers,
+            })];
+        }));
+        const cache = await caches.open(CACHE_NAME);
+        await Promise.all(respuestas.map(([url, res]) => cache.put(url, res)));
+        // No hacemos skipWaiting aquí — esperamos aprobación del usuario
+        // excepto en la primera instalación (sin controller previo)
+    })());
 });
 
 /* ── Activate: limpiar caches viejos ─────────────────────── */
@@ -159,24 +207,25 @@ self.addEventListener('fetch', (e) => {
         if (cached) {
             // Con el modo investigación activo se sirve SOLO desde caché:
             // ninguna actualización puede entrar sin confirmación del usuario.
-            if (await getFrozen()) return cached;
+            if (await getFrozen()) return sinRedireccion(cached);
 
             // Servir desde cache; actualizar en background silenciosamente
             fetch(e.request)
-                .then((res) => {
+                .then(async (res) => {
                     if (res.ok) {
-                        caches.open(CACHE_NAME).then((c) => c.put(e.request, res.clone()));
+                        const limpia = await sinRedireccion(res.clone());
+                        caches.open(CACHE_NAME).then((c) => c.put(e.request, limpia));
                     }
                 })
                 .catch(() => {});
-            return cached;
+            return sinRedireccion(cached);
         }
 
         // No está en cache → ir a red y cachear
         const res = await fetch(e.request);
         if (res.ok) {
-            const clone = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(e.request, clone));
+            const limpia = await sinRedireccion(res.clone());
+            caches.open(CACHE_NAME).then((c) => c.put(e.request, limpia));
         }
         return res;
     })());

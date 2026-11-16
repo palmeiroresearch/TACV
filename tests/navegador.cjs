@@ -45,6 +45,13 @@ const RUIDO = ['favicon', 'sw.js', 'ServiceWorker', 'fallo de prueba'];
 (async () => {
     const srv = http.createServer((req, res) => {
         let rel = decodeURIComponent((req.url || '/').split('?')[0]);
+        /* Como Cloudflare Pages: `/index.html` redirige a `/` con un 308.
+           Un servidor de prueba que no lo hiciera esconderia justo el fallo
+           que rompio el visor en el iPad tras la migracion. */
+        if (rel === '/index.html') {
+            res.writeHead(308, { Location: '/', 'Cache-Control': 'no-store' });
+            return res.end();
+        }
         if (rel === '/') rel = '/index.html';
         const abs = path.resolve(RAIZ, '.' + rel);
         if (!abs.startsWith(RAIZ) || !fs.existsSync(abs) || fs.statSync(abs).isDirectory()) {
@@ -281,6 +288,43 @@ const RUIDO = ['favicon', 'sw.js', 'ServiceWorker', 'fallo de prueba'];
             return String(document.querySelectorAll('#thumbnailStrip .thumb-item').length);
         })()`);
         cumple('y la tira se reconstruye despues del fallo', tras === '7', tras);
+
+        /* ── La app instalada arranca en /index.html ────────── */
+        /* El fallo del iPad tras la migracion a Cloudflare: el service
+           worker precacheaba `/index.html` siguiendo el 308 a `/`, guardaba
+           la respuesta MARCADA como redirigida, y Safari se niega a servir
+           una navegacion con ella («Response served by service worker has
+           redirections»). Las pruebas no lo vieron porque todas navegaban a
+           `/`. Esta navega donde arranca una instalacion antigua — su
+           `start_url` era `./index.html` — con red y sin ella. */
+        for (let i = 0; i < 40; i++) {
+            const ok = await cli.ev('String(!!navigator.serviceWorker.controller)');
+            if (ok === 'true') break;
+            await esperar(500);
+        }
+        const abrePor = async (ruta, sinRed) => {
+            await cli.enviar('Network.enable');
+            await cli.enviar('Network.emulateNetworkConditions', {
+                offline: sinRed, latency: 0,
+                downloadThroughput: sinRed ? 0 : -1, uploadThroughput: sinRed ? 0 : -1,
+            });
+            await cli.enviar('Page.navigate', { url: 'http://127.0.0.1:' + puerto + ruta });
+            let r = {};
+            for (let i = 0; i < 30; i++) {
+                r = JSON.parse(await cli.ev(`JSON.stringify({ url: location.href,
+                    listo: typeof APP_VERSION !== 'undefined'
+                           && !!document.getElementById('appShell') })`) || '{}');
+                if (r.listo) break;
+                await esperar(500);
+            }
+            return r;
+        };
+        const conRed = await abrePor('/index.html', false);
+        cumple('la app abre por /index.html, donde arranca una instalacion antigua',
+            conRed.listo === true, conRed);
+        const sinRedIdx = await abrePor('/index.html', true);
+        cumple('y por /index.html SIN RED', sinRedIdx.listo === true, sinRedIdx);
+        await abrePor('/', false);
 
         console.log('');
         let fallan = 0;

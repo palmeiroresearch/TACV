@@ -203,6 +203,20 @@ const SIN_CACHE = ['sw.js', 'index.html', '', 'js/app.js', 'css/main.css'];
             sinRed.armazon === true && sinRed.botones > 20 && sinRed.version === VERSION,
             sinRed);
 
+        /* Y por `/index.html`, que es donde arrancan las instalaciones
+           antiguas (`start_url` era `./index.html`) y que Cloudflare
+           redirige a `/`. Navegar solo a `/` fue lo que dejó pasar el fallo
+           de Safari: «Response served by service worker has redirections». */
+        await cli.enviar('Page.navigate', { url: SITIO + 'index.html' });
+        await listo('/index.html sin red');
+        const porIndex = JSON.parse(await cli.ev(`JSON.stringify({
+            url: location.href,
+            armazon: !!document.getElementById('appShell'),
+            version: typeof APP_VERSION !== 'undefined' ? APP_VERSION : null,
+        })`) || '{}');
+        cumple('SIN RED tambien abre por /index.html',
+            porIndex.armazon === true && porIndex.version === VERSION, porIndex);
+
         await cli.enviar('Network.emulateNetworkConditions', {
             offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1,
         });

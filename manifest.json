@@ -2,7 +2,7 @@
     "name": "TAC Viewer — Visor DICOM Avanzado",
     "short_name": "TAC Viewer",
     "description": "Visor web avanzado de tomografías axiales computarizadas (DICOM)",
-    "start_url": "./index.html",
+    "start_url": "./",
     "display": "standalone",
     "background_color": "#060a12",
     "theme_color": "#0d1526",
