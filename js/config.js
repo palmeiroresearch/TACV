@@ -3,8 +3,8 @@
 /* Versión de la app. Se sella en cada medición exportada, así que debe
    subirse en todo despliegue: es parte de la trazabilidad del estudio.
    Debe coincidir con CACHE_VERSION en sw.js. */
-const APP_VERSION = '1.10.0';
-const CACHE_NAME  = 'tac-viewer-v1.10.0';
+const APP_VERSION = '1.10.1';
+const CACHE_NAME  = 'tac-viewer-v1.10.1';
 
 /* ── Windowing presets ──────────────────────────────────── */
 const WINDOWING_PRESETS = {
