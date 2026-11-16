@@ -77,7 +77,8 @@ Dos pasos rompen el sitio si se hacen antes de tiempo:
    paso. El viejo tenía TTL 14400 —cuatro horas—, así que durante ese tiempo
    todavía hay resolutores que mandan gente a GitHub Pages.
 5. **Ahora sí**: borrar `CNAME` y desactivar GitHub Pages en los ajustes del
-   repositorio.
+   repositorio. *Hecho el 15-11-2026, con el DNS ya resolviendo a
+   `tacv.pages.dev` y el TTL viejo caducado.*
 
 `CNAME` es exclusivo de GitHub Pages, y es lo que hace que GitHub acepte servir
 este dominio. Borrarlo mientras quede algún resolutor apuntando allí deja a esa
