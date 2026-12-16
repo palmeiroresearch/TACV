@@ -3,64 +3,38 @@
 const MprVolume = {
     _series:   null,
     _dims:     null,
-    _rawData:  null,       // Float32Array — Int16 como float, una vez en CPU
+    _rawData:  null,       // Float32Array en UH, ya alineado para la GPU
     _textures: new Map(),  // WebGLRenderingContext → { tex, version }
     _version:  0,          // incrementa en setSeries para invalidar texturas cacheadas
     avisoDeMemoria: null,  // por que no hay volumen, cuando no lo hay
 
     /* ── Preparar buffer CPU (sin GPU) ──────────────── */
     setSeries(series) {
+        this.clear();
+        this.avisoDeMemoria = null;
         if (!series || series.length === 0) return false;
         this._series = series;
 
         const first = series[0];
         const W = first.cols, H = first.rows, D = series.length;
 
-        /* ── Espaciado entre cortes ────────────────────────────
-           Se delega en ResearchCore.sliceSpacing, que es el mismo
-           calculo que usan el volumen por planimetria y la exportacion.
-
-           Antes esto se calculaba aqui con los DOS PRIMEROS cortes y la
-           componente Z en bruto, y eso se equivoca en tres casos que el
-           equipo del hospital produce de verdad:
-
-             · un hueco en la serie, o dos protocolos mezclados: el
-               primer par no representa al resto;
-             · el gantry inclinado: la distancia entre centros es la
-               proyeccion sobre la NORMAL del corte, no la diferencia
-               de Z;
-             · cortes solapados: el espaciado real es menor que el
-               SliceThickness.
-
-           En los tres, el coronal y el sagital salian con proporciones
-           falsas y nada lo decia. El MPR es solo de mirar —no mide— asi
-           que esto no mueve ninguna cifra; pero una reconstruccion
-           deformada si puede enganyar a un juicio visual.
-
-           Los avisos viajan en `_dims` para que la vista pueda
-           enseniarlos: calcularlos y callarlos no serviria de nada. */
-        const sp = (typeof ResearchCore !== 'undefined')
-            ? ResearchCore.sliceSpacing(series)
-            : null;
+        // La proyección sobre la normal da el espaciado entre planos.
+        // Las dimensiones se conservan para explicar por qué se bloqueó el MPR.
+        const sp = ResearchCore.sliceSpacing(series);
         const spacingZ = (sp && sp.mean > 0 ? sp.mean : 0)
             || first.sliceThickness || 1;
 
-        // PixelSpacing[0] = row spacing (Y direction), PixelSpacing[1] = col spacing (X direction)
-        // Si ambos son 1.0 (fallback) y el volumen tiene resolución típica de CT (~512px),
-        // el sagital quedaría 2.5× estirado. Intentar alternativas antes de usar 1.
-        const ps = first.pixelSpacing;
-        const rawSpX = ps?.[1] || ps?.[0] || 0;  // col spacing → X
-        const rawSpY = ps?.[0] || ps?.[1] || 0;  // row spacing → Y
-        // Si aún es 0 o 1 y el slice thickness da pista, usar estimación razonable
-        const spacingX = rawSpX > 0.05 ? rawSpX : 1;
-        const spacingY = rawSpY > 0.05 ? rawSpY : 1;
-
-        if (spacingX === 1 && spacingY === 1) {
-            console.warn('[MPR] PixelSpacing no encontrado en DICOM (x00280030). ' +
-                'Usando 1mm — el sagital/coronal puede aparecer distorsionado. ' +
-                'Verificá el tag x00280030 en el panel de metadata.');
-        }
-
+        const [spacingY, spacingX] = first.pixelSpacing || [null, null];
+        const { assumed, normal } = ResearchCore.sliceNormal(first.imageOrientation);
+        // Este visor etiqueta los planos de una pila axial. No interpretar
+        // una adquisición coronal o sagital como si fuese axial.
+        const axial = !assumed && Math.abs(normal[2]) > Math.SQRT1_2 &&
+            Math.abs(first.imageOrientation[0]) > Math.SQRT1_2 &&
+            Math.abs(first.imageOrientation[4]) > Math.SQRT1_2;
+        const invalid = D < 2 || !axial || sp.irregular || !(sp.min > 0) ||
+            !spacingX || !spacingY || series.some(f => f.localizer || !f.imagePosition || f.cols !== W || f.rows !== H ||
+                f.pixelSpacing?.[0] !== spacingY || f.pixelSpacing?.[1] !== spacingX ||
+                first.imageOrientation.some((v, i) => v !== f.imageOrientation?.[i]));
         // Detectar dirección de adquisición: si Z crece a lo largo de la serie
         // (inferior→superior) o decrece (superior→inferior).
         // Esto determina si up=[0,0,+1] o [0,0,-1] en coronal/sagital.
@@ -80,6 +54,26 @@ const MprVolume = {
             spacingZSource: sp?.source ?? 'sliceThickness',
             spacingZWarnings: sp?.warnings ?? [],
         };
+
+        if (invalid) {
+            this._dims.spacingZWarnings.push('MPR no disponible. Comprueba la orientación, las posiciones y la escala de la serie.');
+            return false;
+        }
+
+        // Rejilla ortogonal centrada en el corte medio. Para cada origen real,
+        // proyectar su desplazamiento sobre las dos direcciones en el plano.
+        // No basta con ajustar el paso Z cuando hay inclinación del gantry.
+        const reference = series[Math.floor(D / 2)].imagePosition;
+        const axis = first.imageOrientation;
+        const shifts = series.map(f => {
+            const delta = f.imagePosition.map((v, i) => v - reference[i]);
+            const along = start => delta.reduce((sum, v, i) => sum + v * axis[start+i], 0);
+            return [along(0) / spacingX, along(3) / spacingY].map(v => Math.abs(v) < 1e-5 ? 0 : v);
+        });
+        this._dims.shifts = shifts;
+        if (shifts.some(([x,y]) => x || y)) {
+            this._dims.spacingZWarnings.push('Reconstrucción alineada por posición. Los bordes fuera del campo quedan recortados.');
+        }
 
         // Invalidar texturas GPU cacheadas de la serie anterior
         this._version++;
@@ -115,9 +109,28 @@ const MprVolume = {
         this.avisoDeMemoria = null;
         series.forEach((frame, z) => {
             const pd = frame.pixelData;
+            const slope = frame.rescaleSlope ?? 1, intercept = frame.rescaleIntercept ?? 0;
             const offset = z * W * H;
-            for (let k = 0; k < W * H; k++) {
-                this._rawData[offset + k] = pd[k];
+            const [dx, dy] = shifts[z];
+            if (!dx && !dy) {
+                for (let k = 0; k < W*H; k++) this._rawData[offset+k] = pd[k]*slope + intercept;
+                return;
+            }
+            // Interpolación solo para visualización. La sonda lee el original.
+            for (let y = 0; y < H; y++) {
+                const sy = y - dy, y0 = Math.floor(sy), fy = sy - y0;
+                for (let x = 0; x < W; x++) {
+                    const sx = x - dx, x0 = Math.floor(sx), fx = sx - x0;
+                    const k = offset + y*W + x;
+                    if (sx < 0 || sy < 0 || sx > W-1 || sy > H-1) {
+                        this._rawData[k] = -1024;
+                        continue;
+                    }
+                    const i = y0*W, j = Math.min(y0+1,H-1)*W, x1 = Math.min(x0+1,W-1);
+                    const a = pd[i+x0]*(1-fx) + pd[i+x1]*fx;
+                    const b = pd[j+x0]*(1-fx) + pd[j+x1]*fx;
+                    this._rawData[k] = (a*(1-fy) + b*fy)*slope + intercept;
+                }
             }
         });
 
@@ -138,12 +151,12 @@ const MprVolume = {
         const { width, height, depth } = this._dims;
 
         // Habilitar filtrado lineal de float textures si está disponible
-        gl.getExtension('OES_texture_float_linear');
+        const filter = gl.getExtension('OES_texture_float_linear') ? gl.LINEAR : gl.NEAREST;
 
         const tex = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_3D, tex);
-        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, filter);
+        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, filter);
         gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE);
@@ -165,6 +178,7 @@ const MprVolume = {
         // Liberar texturas GPU antes de soltar los datos CPU
         this._textures.forEach(({ tex }, gl) => { try { gl.deleteTexture(tex); } catch {} });
         this._textures.clear();
+        this._series = null;
         this._rawData = null;
         this._dims    = null;
     },
@@ -198,12 +212,14 @@ const MprVolume = {
            corto que el plano dibujado — un 0,2 % sobre 512 columnas,
            que en una medida de 50 mm son 0,1 mm de los que nadie
            sabria el origen. */
-        const x = Math.floor(nx * W);
-        const y = Math.floor(ny * H);
         const z = Math.floor(nz * D);
+        if (!(z >= 0 && z < D) || nx < 0 || ny < 0 || nx >= 1 || ny >= 1) return null;
+        const [dx, dy] = this._dims.shifts[z];
+        const x = Math.floor(nx * W - dx);
+        const y = Math.floor(ny * H - dy);
         if (x < 0 || x >= W || y < 0 || y >= H || z < 0 || z >= D) return null;
 
-        return this._rawData[z * W * H + y * W + x];
+        return this._series[z].pixelData[y * W + x];
     },
 
     getAxialPlane(sliceIdx) {

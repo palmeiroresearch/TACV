@@ -127,18 +127,23 @@ function activateFrames(allFrames) {
         UI.showToast('No se encontraron frames DICOM válidos', 'error');
         return -1;
     }
-    document.getElementById('welcomeScreen')?.remove();
-
     const byUID = new Map();
-    allFrames.forEach(frame => {
-        const uid = frame.allTags?.['x0020000e'] || 'default';
-        if (!byUID.has(uid)) byUID.set(uid, []);
-        byUID.get(uid).push(frame);
-    });
+    const seen = new Map();
+    for (const frame of allFrames) {
+        const key = SeriesManager.groupKey(frame);
+        if (!key || seen.has(frame.sopInstanceUID)) {
+            UI.showToast('Carga cancelada. Faltan identificadores DICOM o hay imágenes duplicadas.', 'error', 8000);
+            return -1;
+        }
+        seen.set(frame.sopInstanceUID, key);
+        if (!byUID.has(key)) byUID.set(key, []);
+        byUID.get(key).push(frame);
+    }
 
+    document.getElementById('welcomeScreen')?.remove();
     let firstSeriesIdx = -1;
     byUID.forEach((frames) => {
-        const idx = SeriesManager.add(frames);   // add() ignora duplicados por SeriesInstanceUID
+        const idx = SeriesManager.add(frames);
         if (firstSeriesIdx === -1) firstSeriesIdx = idx;
     });
 
@@ -149,7 +154,7 @@ function activateFrames(allFrames) {
     const total      = allFrames.length;
     const seriesCount = byUID.size;
     UI.showToast(
-        `${total} imágenes${seriesCount > 1 ? ` en ${seriesCount} series` : ''} — ${allFrames[0].patientName || ''}`,
+        `${total} imágenes${seriesCount > 1 ? ` en ${seriesCount} series` : ''}`,
         'success', 3500
     );
     return firstSeriesIdx;
@@ -157,21 +162,16 @@ function activateFrames(allFrames) {
 
 /* ── Cargar archivos DICOM (desde disco) ────────────────── */
 async function loadFiles(files) {
-    document.getElementById('welcomeScreen')?.remove();
     UI.showLoadingBar();
-
-    const allFrames = await DicomLoader.loadFiles(files, {
-        onProgress:   (loaded, total) => UI.updateLoadingBar(loaded, total),
-        onFrameLoaded: (frame, idx) => {
-            if (idx === 0) {
-                const vp = ViewportLayout.getActive();
-                if (vp) vp.loadFrame(frame, 0, 1);
-            }
-        },
-    });
-
-    UI.hideLoadingBar();
-    activateFrames(allFrames);
+    let allFrames;
+    try {
+        allFrames = await DicomLoader.loadFiles(files, {
+            onProgress: (loaded, total) => UI.updateLoadingBar(loaded, total),
+        });
+    } finally {
+        UI.hideLoadingBar();
+    }
+    if (allFrames.length) activateFrames(allFrames);
 }
 
 /* ── Snapshot / restore del estado visual de un viewport ── */
@@ -193,7 +193,6 @@ function _snapshotViewportState(vp) {
         tvEnabled:            s.tvEnabled        ?? false,
         abMode:               s.abMode           ?? false,
         isSuperResEnabled:    s.isSuperResEnabled ?? false,
-        isAnonymized:         s.isAnonymized      ?? false,
         bicubicEnabled:       s.bicubicEnabled    ?? false,
         usmEnabled:           s.usmEnabled        ?? false,
         bilateralEnabled:     s.bilateralEnabled  ?? false,
@@ -223,7 +222,6 @@ function _restoreViewportState(vp, saved) {
         colorMapId:           saved.colorMapId || 'grayscale',
         isMultiWindowEnabled: saved.isMultiWindowEnabled,
         abMode:               saved.abMode,
-        isAnonymized:         saved.isAnonymized,
         tvEnabled:         allow('tvEnabled',         saved.tvEnabled),
         isSuperResEnabled: allow('isSuperResEnabled', saved.isSuperResEnabled),
         bicubicEnabled:    allow('bicubicEnabled',    saved.bicubicEnabled),
@@ -271,11 +269,27 @@ let _currentSeriesUid = null;
  * El `finally` suelta el cerrojo pase lo que pase. El `catch` ENSENYA el
  * fallo: callarlo es lo que impedia saber que habia pasado.
  */
-function _activateSeries(idx) {
+// Al cambiar el foco, no sobrescribir el corte que ya muestra esa celda.
+function focusImage(vp) {
+    if (_seriesActivating || !vp?.state?.frame) return;
+    const { frame, sliceIndex } = vp.state;
+    const idx = SeriesManager.findImage(frame, sliceIndex);
+    if (idx < 0) return;
+    if (SeriesManager.getAll()[idx].uid !== _currentSeriesUid) {
+        _activateSeries(idx, true);
+    } else {
+        SeriesPanel.selectIndex(sliceIndex);
+        MetadataPanel.show(frame);
+        vp._updateStatusBar();
+        Storage.dispatch('sliceChanged', { index: sliceIndex });
+    }
+}
+
+function _activateSeries(idx, keepImage = false) {
     if (_seriesActivating) return;
     _seriesActivating = true;
     try {
-        _activarSerie(idx);
+        _activarSerie(idx, keepImage);
     } catch (e) {
         console.error('Fallo al activar la serie:', e);
         UI.showToast(
@@ -287,17 +301,16 @@ function _activateSeries(idx) {
     }
 }
 
-function _activarSerie(idx) {
-    // Guardar estado visual y mediciones de la serie que se deja.
-    // Verificar que vp.state.frame pertenece a esa serie: loadFiles muestra el primer
-    // frame de la nueva serie como preview antes de llamar _activateSeries, lo que
-    // contaminaría el snapshot con sliceIndex=0 de la nueva serie.
+function _activarSerie(idx, keepImage) {
+    SeriesPanel.stopCine();
+    ToolState.cancelInteraction();
     const leavingEntry = SeriesManager.getAll().find(e => e.uid === _currentSeriesUid);
+    if (ViewportLayout.getActive()?.mprPlane && ViewportLayout.getActive().mprPlane !== 'axial') {
+        ToolState.setActiveViewport(ViewportLayout.getAll()[0]);
+    }
     const vp = ViewportLayout.getActive();
-    if (leavingEntry && vp?.state.frame) {
-        const frameSeriesUid = vp.state.frame.allTags?.['x0020000e'] ?? null;
-        const frameBelongsHere = !frameSeriesUid || frameSeriesUid === _currentSeriesUid;
-        if (frameBelongsHere) leavingEntry.viewState = _snapshotViewportState(vp);
+    if (leavingEntry && vp?.state.frame === leavingEntry.frames[vp?.state.sliceIndex]) {
+        leavingEntry.viewState = _snapshotViewportState(vp);
     }
     MeasurementStore.saveForSeries(_currentSeriesUid);
 
@@ -307,11 +320,13 @@ function _activarSerie(idx) {
     const series = entry.frames;
 
     _currentSeriesUid = entry.uid;
-    MeasurementStore.loadForSeries(entry.uid);
-
     SeriesPanel.init(series);
+    MeasurementStore.loadForSeries(entry.uid);
     if (vp) {
-        if (entry.viewState) {
+        if (keepImage) {
+            SeriesPanel.selectIndex(vp.state.sliceIndex);
+            vp._updateStatusBar();
+        } else if (entry.viewState) {
             // Serie visitada antes: restaurar al punto exacto donde se dejó
             const si = Math.min(entry.viewState.sliceIndex, series.length - 1);
             vp.loadFrame(series[si], si, series.length);
@@ -330,7 +345,8 @@ function _activarSerie(idx) {
         vp.render();
     }
 
-    MetadataPanel.show(series[0]);
+    MetadataPanel.show(vp?.state.frame || series[0]);
+    Storage.dispatch('sliceChanged', { index: SeriesPanel.getActiveIndex() });
 
     /* Si el volumen no cabe en memoria, se sigue sin MPR y se dice.
        Callarlo dejaria el coronal y el sagital en negro sin motivo
@@ -345,7 +361,7 @@ function _activarSerie(idx) {
     // Forzar re-render de viewports MPR (coronal/sagital) para que reconstruyan
     // el volumen de la nueva serie — la textura 3D se re-sube en buildForContext.
     ViewportLayout.getAll().forEach(v => {
-        if (v.mprPlane && v.mprPlane !== 'axial') v.render();
+        if (v !== vp) v.render();
     });
 
     Storage.saveSession({
@@ -365,6 +381,10 @@ function closeAll() {
     if (SeriesManager.getCount() > 1) {
         // Quedan más series: descartar mediciones de la activa, eliminarla y cambiar a la adyacente
         const removedUid = SeriesManager.getActive()?.uid;
+        const removed = SeriesManager.getActive().frames;
+        for (const cell of ViewportLayout.getAll()) {
+            if (cell.state.frame && removed.includes(cell.state.frame)) cell.clearFrame();
+        }
         MeasurementStore.discardForSeries(removedUid);
         MeasurementStore.clearAll();
         _currentSeriesUid = null; // evitar que _activateSeries guarde bajo uid eliminado
@@ -378,6 +398,9 @@ function closeAll() {
     MeasurementStore.discardForSeries(SeriesManager.getActive()?.uid);
     MeasurementStore.clearAll();
     _currentSeriesUid = null;
+    SeriesPanel.init([]);
+    MetadataPanel._currentFrame = null;
+    Detector.clear();
     SeriesManager.clear();
     SeriesManager.renderTabs();
     MprVolume.clear();

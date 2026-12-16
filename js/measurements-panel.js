@@ -79,8 +79,9 @@ const MeasurementsPanel = {
         const body = document.getElementById('mpBody');
         if (!body) return;
 
-        const all   = MeasurementStore.getAll();
-        const notes = MeasurementStore.getAllNotes();
+        const hidden = MetadataPanel.hidden;
+        const all = MeasurementStore.getAll().filter(m => !hidden || !['text','arrow'].includes(m.type));
+        const notes = hidden ? [] : MeasurementStore.getAllNotes();
         const planos = MeasurementStore.getTodasDePlano();
 
         if (!all.length && !notes.length && !planos.length) {
@@ -100,7 +101,7 @@ const MeasurementsPanel = {
 
         body.innerHTML = sortedSlices.map(sliceIdx => {
             const items = bySlice.get(sliceIdx) || [];
-            const note  = MeasurementStore.getNote(sliceIdx);
+            const note  = hidden ? null : MeasurementStore.getNote(sliceIdx);
             const badge = note ? ' <span class="mp-note-badge" title="Tiene nota clínica">📝</span>' : '';
 
             const rows = items.map(m => {
@@ -122,7 +123,7 @@ const MeasurementsPanel = {
             const noteText = this._escapeHtml(note?.text ?? '');
             const charCount = (note?.text ?? '').length;
             const clearBtn = note ? `<button class="mp-note-clear" data-note-clear="${sliceIdx}">× borrar</button>` : '';
-            const noteArea = `
+            const noteArea = hidden ? '' : `
             <div class="mp-note-area" data-note-slice="${sliceIdx}">
                 <textarea class="mp-note-textarea" data-note-slice="${sliceIdx}"
                     placeholder="Nota clínica para este slice…" rows="3">${noteText}</textarea>
@@ -161,6 +162,7 @@ const MeasurementsPanel = {
     _bindNoteEvents(body) {
         body.querySelectorAll('textarea[data-note-slice]').forEach(ta => {
             const sliceIdx = parseInt(ta.dataset.noteSlice);
+            const original = SeriesPanel.getSeries();
 
             // Solo actualizar el contador durante la escritura — sin guardar ni re-renderizar.
             // Guardar durante el input dispara refresh() → body.innerHTML se reconstruye
@@ -172,6 +174,7 @@ const MeasurementsPanel = {
 
             // Guardar al salir del textarea (foco ya perdido → refresh() no interfiere)
             ta.addEventListener('blur', () => {
+                if (original !== SeriesPanel.getSeries()) return;
                 MeasurementStore.setNote(sliceIdx, ta.value);
                 ViewportLayout.getActive()?.render();
             });

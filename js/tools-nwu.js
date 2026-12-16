@@ -186,6 +186,10 @@ ToolHandlers[TOOL_IDS.NWU_MIDLINE] = {
         const f = viewport?.state.frame;
         if (!f) { UI.showToast('No hay imagen cargada', 'warning'); return null; }
 
+        if (!viewport.hasCurrentImage() || !f.pixelSpacing || f.rescaleSlopeMissing || f.rescaleInterceptMissing) {
+            UI.showToast('La estimación requiere geometría y calibración verificables.', 'warning');
+            return null;
+        }
         const est = ResearchCore.estimateMidline(f);
         if (!est) {
             UI.showToast('No se pudo estimar la línea media en este corte — definila a mano ' +

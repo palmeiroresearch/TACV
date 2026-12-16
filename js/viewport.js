@@ -61,7 +61,7 @@ class Viewport {
             isSuperResEnabled:   false,
             isMultiWindowEnabled: false,
             multiWindowStrength:  0.85,
-            anonymized:          false,
+            anonymized:          MetadataPanel.hidden,
             colorMapId:          'grayscale',
 
             // Filtros de post-procesamiento
@@ -90,7 +90,6 @@ class Viewport {
             retinexSigmaL:     120,
 
             // Orientación (para overlays)
-            orientationLabels: { ...ORIENTATION_AXIAL },
 
             // Tool state
             activeTool:      null,
@@ -118,6 +117,10 @@ class Viewport {
 
     /* ── Cargar un DicomFrame ──────────────────────────── */
     loadFrame(frame, sliceIndex, totalSlices) {
+        if (this._tvBusy && frame !== this.state.frame) {
+            this._tvWorker?.terminate();
+            this._tvWorker = null;
+        }
         // Limpiar cache TV al cambiar de frame
         this._tvDenoisedPixels = null;
         this._tvBusy = false;
@@ -181,7 +184,7 @@ class Viewport {
             this._tvWorker = new Worker('js/tv-worker.js');
             this._tvWorker.onmessage = (e) => {
                 this._tvBusy = false;
-                if (!this.state.tvEnabled || !this.state.frame) return;
+                if (!this.state.tvEnabled || !this.state.frame || this._tvFrame !== this.state.frame) return;
                 const { result, width, height } = e.data;
 
                 // Convertir float [0,1] de vuelta a raw Int16 (inverso del windowing)
@@ -189,11 +192,12 @@ class Viewport {
                 const wc  = this.state.windowCenter ?? f.windowCenter;
                 const ww  = this.state.windowWidth  ?? f.windowWidth;
                 const wMin = wc - ww / 2, wMax = wc + ww / 2;
-                const denoised = new Int16Array(width * height);
+                const wide = f.pixelData instanceof Uint16Array;
+                const denoised = wide ? new Uint16Array(width * height) : new Int16Array(width * height);
                 for (let i = 0; i < width * height; i++) {
                     const hu  = result[i] * (wMax - wMin) + wMin;
                     const raw = (hu - f.rescaleIntercept) / f.rescaleSlope;
-                    denoised[i] = Math.max(-32768, Math.min(32767, Math.round(raw)));
+                    denoised[i] = Math.max(wide ? 0 : -32768, Math.min(wide ? 65535 : 32767, Math.round(raw)));
                 }
                 this._tvDenoisedPixels = denoised;
 
@@ -204,6 +208,7 @@ class Viewport {
             };
         }
 
+        this._tvFrame = frame;
         this._tvBusy = true;
 
         // Convertir HU a [0,1] usando la ventana actual
@@ -364,9 +369,7 @@ class Viewport {
     }
 
     toggleAnonymize() {
-        this.state.anonymized = !this.state.anonymized;
-        document.getElementById('btnAnonymize')?.classList.toggle('on', this.state.anonymized);
-        this.render();
+        MetadataPanel.togglePrivacy();
     }
 
     // Setter genérico para cualquier campo de filtro
@@ -492,13 +495,19 @@ class Viewport {
      * tiene indice de corte y la guarda en su propio espacio — ver
      * `MprViewport`. La herramienta no tiene por que saber cual es.
      */
+    hasCurrentImage() {
+        const {frame, sliceIndex} = this.state;
+        return !!frame && SeriesPanel.getSeries()[sliceIndex] === frame;
+    }
+
     guardarMedicion(m) {
+        if (!this.hasCurrentImage()) return;
         return MeasurementStore.add(this.state.sliceIndex, m);
     }
 
     /** Las mediciones que se ven en este viewport. */
     medicionesAqui() {
-        return MeasurementStore.get(this.state.sliceIndex);
+        return this.hasCurrentImage() ? MeasurementStore.get(this.state.sliceIndex) : [];
     }
 
     /** Que medicion de ESTE viewport cae bajo un punto de la imagen. */
@@ -530,9 +539,9 @@ class Viewport {
      */
     huEnCanvas(cx, cy) {
         const f = this.state.frame;
-        if (!f) return null;
+        if (!f || f.rescaleSlopeMissing || f.rescaleInterceptMissing) return null;
         const p = this.canvasToImage(cx, cy);
-        const x = Math.round(p.x), y = Math.round(p.y);
+        const x = Math.floor(p.x), y = Math.floor(p.y);
         if (x < 0 || x >= f.cols || y < 0 || y >= f.rows) return null;
         return f.pixelData[y * f.cols + x] * f.rescaleSlope + f.rescaleIntercept;
     }
@@ -657,11 +666,21 @@ class Viewport {
     }
 
     clearFrame() {
+        this._tvWorker?.terminate();
+        this._tvWorker = null;
+        this._tvDenoisedPixels = null;
+        if (this.renderer) this.renderer._currentFrameId = null;
+        this._tvFrame = null;
         this.state.frame       = null;
         this.state.sliceIndex  = 0;
         this.state.totalSlices = 0;
         this._tvBusy = false;
         this.tvCtx?.clearRect(0, 0, this.tvCanvas.width, this.tvCanvas.height);
+        if (this._abRenderer?.gl) {
+            this._abRenderer._currentFrameId = null;
+            const gl = this._abRenderer.gl;
+            gl.clear(gl.COLOR_BUFFER_BIT);
+        }
         if (this.renderer?.gl) {
             const gl = this.renderer.gl;
             gl.clear(gl.COLOR_BUFFER_BIT);
@@ -672,6 +691,7 @@ class Viewport {
     }
 
     destroy() {
+        this._tvWorker?.terminate();
         this._resizeObs.disconnect();
         this.renderer?.destroy();
     }

@@ -55,6 +55,7 @@ ToolHandlers[TOOL_IDS.ARROW] = {
             z-index: 9000;
         `;
 
+        const original = viewport.state.frame;
         let done = false;
         const finish = (save) => {
             if (done) return;
@@ -116,6 +117,7 @@ ToolHandlers[TOOL_IDS.TEXT] = {
             z-index: 9000;
         `;
 
+        const original = viewport.state.frame;
         let done = false;
         const finish = (save = true) => {
             if (done) return;
@@ -123,7 +125,7 @@ ToolHandlers[TOOL_IDS.TEXT] = {
             document.removeEventListener('mousedown', onOutside, true);
             const text = input.value.trim();
             input.remove();
-            if (!save || !text) return;
+            if (!save || !text || original !== viewport.state.frame || !viewport.hasCurrentImage()) return;
             MeasurementStore.add(viewport.state.sliceIndex, {
                 type: 'text', pos: imgPos, text,
             });

@@ -10,21 +10,33 @@ const SeriesManager = {
     _series:    [],    // [{ uid, name, frames[], date, modality }]
     _activeIdx: 0,
 
-    /* ── Agregar una nueva serie ─────────────────────── */
-    add(frames) {
-        if (!frames?.length) return;
-        const first = frames[0];
-        const uid   = first.sopInstanceUID?.slice(0, 20) ||
-                      `series_${Date.now()}_${this._series.length}`;
-        // Usar SeriesInstanceUID si disponible (tag x0020000e)
-        const seriesUid = first.allTags?.['x0020000e'] || uid;
+    // La posición numérica de un corte solo vale dentro de una selección
+    // inmutable. Una recarga parcial abre otra pestaña y conserva el original.
+    groupKey(f) {
+        if (!f.studyInstanceUID || !f.seriesInstanceUID || !f.sopInstanceUID) return null;
+        return JSON.stringify([f.studyInstanceUID, f.seriesInstanceUID,
+            f.patientID, f.patientName, f.frameOfReferenceUID, f.rows, f.cols,
+            f.imageOrientation, f.pixelSpacing, f.localizer]);
+    },
 
-        // Evitar duplicado
+    findImage(frame, index) {
+        return this._series.findIndex(e => e.frames[index] === frame);
+    },
+
+    add(frames) {
+        const first = frames[0];
+        const key = this.groupKey(first);
+        if (!key || frames.some(f => this.groupKey(f) !== key)) return -1;
+        const normal = ResearchCore.sliceNormal(first.imageOrientation);
+        const spatial = !normal.assumed && frames.every(f => f.imagePosition?.length === 3);
+        const position = f => spatial
+            ? normal.normal.reduce((sum, v, i) => sum + v * f.imagePosition[i], 0)
+            : f.instanceNumber;
+        frames.sort((a, b) => position(a) - position(b) ||
+            a.sopInstanceUID.localeCompare(b.sopInstanceUID));
+        const seriesUid = JSON.stringify([key, frames.map(f => f.imageKey || f.sopInstanceUID)]);
         const existing = this._series.findIndex(s => s.uid === seriesUid);
-        if (existing !== -1) {
-            this._series[existing].frames = frames;
-            return existing;
-        }
+        if (existing !== -1) return existing;
 
         const name = first.seriesDesc || first.studyDesc ||
                      `Serie ${this._series.length + 1}`;
@@ -72,11 +84,13 @@ const SeriesManager = {
         if (this._series.length <= 1) { bar.classList.add('hidden'); return; }
         bar.classList.remove('hidden');
 
+        const esc = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
+        const hidden = MetadataPanel.hidden;
         bar.innerHTML = this._series.map((s, i) => `
             <button class="series-tab${i === this._activeIdx ? ' active' : ''}"
-                    data-idx="${i}" title="${s.patient} — ${s.name}">
+                    data-idx="${i}" title="${hidden ? 'Serie ' + (i + 1) : esc(s.patient + ' — ' + s.name)}">
                 <span class="series-tab-num">${i + 1}</span>
-                <span class="series-tab-name">${s.name}</span>
+                <span class="series-tab-name">${hidden ? 'Serie' : esc(s.name)} · ${s.frames.length}</span>
             </button>`).join('');
 
         bar.querySelectorAll('.series-tab').forEach(btn => {

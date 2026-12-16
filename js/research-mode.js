@@ -104,6 +104,12 @@ const ResearchMode = {
      */
     async deriveCaseCode(frame) {
         const uid = frame?.studyInstanceUID || frame?.allTags?.['x0020000d'] || '';
+        if (this._studyUid !== uid) {
+            this._studyUid = uid;
+            this._caseCodeAuto = '';
+            this._caseCodeManual = false;
+            this._caseCode = '';
+        }
         if (!uid) {
             this._caseCodeAuto = '';
             if (!this._caseCodeManual) this._caseCode = '';
@@ -123,6 +129,7 @@ const ResearchMode = {
             }
             hex = h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
         }
+        if (uid !== this._studyUid) return this._caseCode;
         this._caseCodeAuto = 'TACV-' + hex.slice(0, 10);
         if (!this._caseCodeManual) this._caseCode = this._caseCodeAuto;
         this._save();

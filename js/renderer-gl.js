@@ -140,20 +140,22 @@ class RendererGL {
 
     /* ── Subir pixel data (solo cuando cambia el frame) ── */
     uploadFrame(frame) {
-        if (this._currentFrameId === frame.sopInstanceUID) return;
-        this._currentFrameId = frame.sopInstanceUID;
+        if (this._currentFrameId === frame.pixelData) return;
+        this._currentFrameId = frame.pixelData;
 
         const gl = this.gl;
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, this._texPixels);
-        // R16I: 16-bit signed integer, 1 canal
+        // isampler2D necesita una textura con signo. Ampliar sin desbordar.
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        const wide = frame.pixelData instanceof Uint16Array;
         gl.texImage2D(
             gl.TEXTURE_2D, 0,
-            gl.R16I,                    // internal format
+            wide ? gl.R32I : gl.R16I,
             frame.cols, frame.rows, 0,
             gl.RED_INTEGER,             // format
-            gl.SHORT,                   // type (Int16)
-            frame.pixelData
+            wide ? gl.INT : gl.SHORT,
+            wide ? Int32Array.from(frame.pixelData) : frame.pixelData
         );
     }
 

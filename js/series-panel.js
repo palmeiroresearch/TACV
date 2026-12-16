@@ -94,8 +94,8 @@ const SeriesPanel = {
         const imageData = ctx.createImageData(tw, th);
         const d = imageData.data;
         for (let ty = 0; ty < th; ty++) {
-            // flipV: convención radiológica (fila 0 = inferior en pantalla)
-            const sy = Math.floor((th - 1 - ty) / th * fh);
+            // Coincidir con la vista inicial del corte.
+            const sy = Math.floor(ty / th * fh);
             const srcRow = sy * fw;
             for (let tx = 0; tx < tw; tx++) {
                 const sx  = Math.floor(tx / tw * fw);
@@ -111,7 +111,15 @@ const SeriesPanel = {
     },
 
     /* ── Navegar a un slice ──────────────────────────── */
+    selectIndex(index) {
+        this._activeIndex = index;
+        this.setActive(index);
+        this._updateCounter(index);
+    },
+
     jumpTo(index) {
+        if (!this._series.length) return;
+        ToolState.cancelInteraction();
         index = Math.max(0, Math.min(this._series.length - 1, index));
         this._activeIndex = index;
 
@@ -121,10 +129,11 @@ const SeriesPanel = {
         const canLoad = (v) => !v.mprPlane || v.mprPlane === 'axial';
         if (ViewportLayout.syncEnabled && frame) {
             ViewportLayout.getAll().forEach(v => {
-                if (canLoad(v)) v.loadFrame(frame, index, this._series.length);
+                if (canLoad(v) && (!v.state.frame || this._series.includes(v.state.frame))) v.loadFrame(frame, index, this._series.length);
             });
-        } else if (vp && frame && canLoad(vp)) {
-            vp.loadFrame(frame, index, this._series.length);
+        } else if (vp && frame) {
+            const axial = canLoad(vp) ? vp : ViewportLayout.getAll()[0];
+            axial.loadFrame(frame, index, this._series.length);
         }
 
         // Actualizar crosshair en los viewports MPR (coronal/sagital muestran línea de posición axial)
@@ -136,6 +145,7 @@ const SeriesPanel = {
 
         this.setActive(index);
         this._updateCounter(index);
+        MetadataPanel.show(frame);
         Storage.dispatch('sliceChanged', { index });
     },
 

@@ -196,6 +196,10 @@ const Detector = {
             return null;
         }
 
+        if (frames.some(f => f.pixelSpacing === null || f.rescaleSlopeMissing || f.rescaleInterceptMissing)) {
+            UI.showToast('Análisis bloqueado. Faltan escala o coeficientes de intensidad.', 'warning');
+            return null;
+        }
         const z = vp.state.sliceIndex;
         if (!this.isMidlineConfirmed(z)) {
             this._promptMidline(vp, z);
@@ -223,8 +227,10 @@ const Detector = {
             pixelPaddingRangeLimit: f.pixelPaddingRangeLimit,
         }));
 
+        const generation = this._generation;
         const res = await this._send({ cmd: 'analyze', frames: payload, midlines, threshold });
         this._running = false;
+        if (generation !== this._generation) { DetectorPanel.refresh(); return null; }
 
         if (!res.ok) {
             UI.showToast('El análisis falló: ' + res.error, 'error', 6000);
@@ -267,7 +273,9 @@ const Detector = {
         DetectorPanel.refresh();
     },
 
+    _generation: 0,
     clear(message) {
+        this._generation++;
         this._result = null;
         this._overlay = null;
         this._contours.clear();
@@ -303,7 +311,10 @@ const Detector = {
         if (z == null) return;
         if (this._overlay?.z === z && this._overlay?.mode === this.mode) return;
 
-        const res = await this._send({ cmd: 'overlay', z, mode: this.mode });
+        const result = this._result, mode = this.mode;
+        const res = await this._send({ cmd: 'overlay', z, mode });
+        if (this._result !== result || mode !== this.mode || vp !== ViewportLayout.getActive() ||
+            z !== vp.state.sliceIndex) return;
         if (!res.ok || res.empty) {
             this._overlay = { z, mode: this.mode, canvas: null };
             vp.render();
@@ -319,7 +330,7 @@ const Detector = {
 
         if (!this._contours.has(z)) {
             const c = await this._send({ cmd: 'contours', z });
-            if (c.ok) { this._contours.set(z, c.contours); vp.render(); }
+            if (c.ok && this._result === result) { this._contours.set(z, c.contours); vp.render(); }
         }
     },
 

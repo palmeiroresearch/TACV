@@ -32,11 +32,13 @@ const OverlayRenderer = {
 
         // El overlay del detector va DEBAJO de todo lo demás: es un fondo
         // sobre la imagen, no una anotación.
-        this.drawDetectorOverlay(viewport);
+        const current = viewport.hasCurrentImage();
+        if (current) this.drawDetectorOverlay(viewport);
 
         this.drawDicomInfo(viewport);
         this.drawOrientationMarkers(viewport);
         this.drawScaleBar(viewport);
+        if (!current) return;
         this.drawMeasurements(viewport);
         // Crosshair triplanar (solo en layout MPR)
         if (viewport.mprPlane !== undefined) {
@@ -83,16 +85,19 @@ const OverlayRenderer = {
         ctx.fillStyle    = 'rgba(255,255,255,0.88)';
 
         // Top-left: paciente (redactado si anonimización activa)
-        const anon = s.anonymized;
+        const anon = s.anonymized || ResearchMode.isActive();
         const name = anon ? '██████████' : (f.patientName || 'Anónimo');
         const pid  = anon ? '' : (f.patientID  ? `ID: ${f.patientID}` : '');
         const dob  = anon ? '' : (f.patientDOB ? `DOB: ${f.patientDOB}` : '');
         this._textBlock(ctx, pad, pad, [name, pid, dob].filter(Boolean));
 
         // Top-right: estudio
-        const mod  = f.modality || 'CT';
-        const date = f.studyDate ? this._formatDate(f.studyDate) : '';
-        const desc = f.studyDesc || f.seriesDesc || '';
+        const mod = [f.modality, !f.pixelSpacing && 'Sin escala',
+            ResearchCore.sliceNormal(f.imageOrientation).assumed && 'Orientación desconocida',
+            (f.rescaleSlopeMissing || f.rescaleInterceptMissing) && 'UH sin verificar']
+            .filter(Boolean).join(' · ');
+        const date = !anon && f.studyDate ? this._formatDate(f.studyDate) : '';
+        const desc = anon ? '' : f.studyDesc || f.seriesDesc || '';
         this._textBlockRight(ctx, cw - pad, pad, [mod, date, desc].filter(Boolean));
 
         // Bottom-left: slice
@@ -141,17 +146,23 @@ const OverlayRenderer = {
         const s    = viewport.state;
         const pad  = 28;
 
-        // Aplicar flip/rotate a los labels base para que coincidan con la imagen
-        let base = s.orientationLabels || ORIENTATION_AXIAL;
-        let { top, bottom, left, right } = base;
-
-        if (s.flipH)  { [left, right] = [right, left]; }
-        if (s.flipV)  { [top, bottom] = [bottom, top]; }
-
-        const rot = s.rotation ?? 0;
-        if (rot === 90)  { [top, right, bottom, left] = [left, top, right, bottom]; }
-        if (rot === 180) { [top, bottom] = [bottom, top]; [left, right] = [right, left]; }
-        if (rot === 270) { [top, right, bottom, left] = [right, bottom, left, top]; }
+        // DICOM LPS. Usar la misma transformación que el muestreo para
+        // obtener la dirección física de cada borde, incluso tras girar.
+        const iop = s.frame.imageOrientation;
+        if (ResearchCore.sliceNormal(iop).assumed) return;
+        const center = viewport.canvasToImage(cw/2, ch/2);
+        const label = (x, y) => {
+            const p = viewport.canvasToImage(x, y);
+            const dx = (p.x - center.x) * (s.frame.pixelSpacing?.[1] ?? 1);
+            const dy = (p.y - center.y) * (s.frame.pixelSpacing?.[0] ?? 1);
+            const v = [0,1,2].map(i => dx*iop[i] + dy*iop[i+3]);
+            const magnitude = Math.hypot(...v);
+            return [0,1,2].filter(i => Math.abs(v[i]) > magnitude * 0.1)
+                .sort((i,j) => Math.abs(v[j]) - Math.abs(v[i]))
+                .map(i => (v[i] > 0 ? 'LPS' : 'RAI')[i]).join('');
+        };
+        const top = label(cw/2,0), bottom = label(cw/2,ch);
+        const left = label(0,ch/2), right = label(cw,ch/2);
 
         ctx.font      = '14px Inter, sans-serif';
         ctx.fillStyle = 'rgba(255,220,0,0.9)';
@@ -185,19 +196,19 @@ const OverlayRenderer = {
         const s    = viewport.state;
         const f    = s.frame;
 
-        const colSpacing = (f.pixelSpacing && f.pixelSpacing[1]) || 1; // mm/px en imagen
-        const pxPerMm    = (s.zoom || 1) * (Math.min(
-            viewport.glCanvas.offsetWidth  / f.cols,
-            viewport.glCanvas.offsetHeight / f.rows
-        )) / colSpacing;
+        if (!f.pixelSpacing) return;
+        const a = viewport.canvasToImage(0,0), b = viewport.canvasToImage(1,0);
+        const pxPerMm = 1 / Math.hypot((b.x-a.x)*f.pixelSpacing[1], (b.y-a.y)*f.pixelSpacing[0]);
+        if (!Number.isFinite(pxPerMm)) return;
 
         // Elegir longitud de barra: ~80px → mm redondos
         const candidates = [1, 2, 5, 10, 20, 50, 100, 200];
         let barMm = candidates.find(c => c * pxPerMm >= 60) || 100;
         const barPx = barMm * pxPerMm;
+        if (barPx > cw - 24 || ch < 150) return;
 
         const x = cw / 2 - barPx / 2;
-        const y = ch - 40;
+        const y = ch - 66;
 
         ctx.strokeStyle = 'rgba(255,255,255,0.85)';
         ctx.lineWidth   = 2;
@@ -234,6 +245,7 @@ const OverlayRenderer = {
     },
 
     _drawMeasurement(viewport, m) {
+        if ((viewport.state.anonymized || ResearchMode.isActive()) && ['text', 'arrow'].includes(m.type)) return;
         const color = m.selected ? MEASURE_ACTIVE_COLOR : MEASURE_COLOR;
         switch (m.type) {
             case 'distance':   this._drawDistance(viewport, m, color);  break;
@@ -877,6 +889,7 @@ const OverlayRenderer = {
     _COLORS: { axial: '#FFD700', coronal: '#00CFFF', sagital: '#FF6B6B' },
 
     drawMprCrosshair(viewport) {
+        if (!MprVolume.isReady()) return;
         const vps = typeof ViewportLayout !== 'undefined' ? ViewportLayout.getAll() : [];
         if (vps.length < 2) return;
 
@@ -890,8 +903,6 @@ const OverlayRenderer = {
         if (!dims) return;
 
         const ctx = viewport.overlayCtx;
-        const cw  = viewport.overlayCanvas.width;
-        const ch  = viewport.overlayCanvas.height;
         const C   = this._COLORS;
 
         const axialZ = axialVP
@@ -906,79 +917,35 @@ const OverlayRenderer = {
         ctx.shadowColor = 'rgba(0,0,0,0.8)';
         ctx.shadowBlur  = 3;
 
-        // ── Vista AXIAL: líneas de coronal (horizontal) y sagital (vertical)
+        // Aplicar a ambos extremos la misma transformación que al plano,
+        // también tras rotar, ampliar o desplazar la imagen.
+        const line = (x1, y1, x2, y2, color) => {
+            const a = viewport.imageToCanvas(x1, y1);
+            const b = viewport.imageToCanvas(x2, y2);
+            ctx.strokeStyle = color;
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+        };
         if (viewport.mprPlane === 'axial' && viewport.state.frame) {
             const f = viewport.state.frame;
-            // Coronal: línea horizontal en la fila donde corta el plano coronal
-            const rowY = coronalY * f.rows;
-            const screenCoronal = viewport.imageToCanvas(f.cols / 2, rowY);
-            ctx.strokeStyle = C.coronal;
-            ctx.beginPath();
-            ctx.moveTo(0, screenCoronal.y);
-            ctx.lineTo(cw, screenCoronal.y);
-            ctx.stroke();
-
-            // Sagital: línea vertical en la columna donde corta el plano sagital
-            const colX = sagitalX * f.cols;
-            const screenSagital = viewport.imageToCanvas(colX, f.rows / 2);
-            ctx.strokeStyle = C.sagital;
-            ctx.beginPath();
-            ctx.moveTo(screenSagital.x, 0);
-            ctx.lineTo(screenSagital.x, ch);
-            ctx.stroke();
+            const [dx,dy] = dims.shifts[viewport.state.sliceIndex] || [0,0];
+            const y = coronalY * f.rows - dy;
+            const x = sagitalX * f.cols - dx;
+            line(0, y, f.cols, y, C.coronal);
+            line(x, 0, x, f.rows, C.sagital);
+        } else if (viewport.mprPlane === 'coronal' || viewport.mprPlane === 'sagital') {
+            const coronal = viewport.mprPlane === 'coronal';
+            const width = coronal ? dims.width : dims.height;
+            const x = (coronal ? sagitalX : coronalY) * width;
+            const y = (dims.zAscending ? axialZ : 1 - axialZ) * dims.depth;
+            line(0, y, width, y, C.axial);
+            line(x, 0, x, dims.depth, coronal ? C.sagital : C.coronal);
         }
-
-        // ── Vistas CORONAL y SAGITAL: líneas de axial (Z) y la otra vista
-        if (viewport.mprPlane === 'coronal' || viewport.mprPlane === 'sagital') {
-            // Cuando zAscending=false el shader invierte Z (up=[0,0,-1], origin.z=1),
-            // así que la fracción para la guía también debe invertirse.
-            const zAsc = MprVolume.getDims()?.zAscending ?? true;
-            const axialZGuide = zAsc ? axialZ : (1 - axialZ);
-            // Línea horizontal = posición axial (Z)
-            const axialScreenY = this._mprTexcoordToScreenY(axialZGuide, viewport, ch);
-            ctx.strokeStyle = C.axial;
-            ctx.beginPath();
-            ctx.moveTo(0, axialScreenY);
-            ctx.lineTo(cw, axialScreenY);
-            ctx.stroke();
-
-            // Línea vertical = la otra vista MPR
-            const otherFrac = viewport.mprPlane === 'coronal' ? sagitalX : coronalY;
-            const otherScreenX = this._mprTexcoordToScreenX(otherFrac, viewport, cw);
-            ctx.strokeStyle = viewport.mprPlane === 'coronal' ? C.sagital : C.coronal;
-            ctx.beginPath();
-            ctx.moveTo(otherScreenX, 0);
-            ctx.lineTo(otherScreenX, ch);
-            ctx.stroke();
-        }
-
         ctx.restore();
     },
 
-    // Convierte texcoord.y [0,1] de volumen → posición Y en canvas del viewport MPR
-    _mprTexcoordToScreenY(tcY, viewport, ch) {
-        // Shader: v_texcoord.y = sy * (0.5 - canvas_y/ch) + ty + 0.5
-        // Invertido: canvas_y = (0.5 - (tcY - 0.5 - ty) / sy) * ch
-        const t = viewport._buildMprTransform ? viewport._buildMprTransform() : null;
-        if (!t) return (1 - tcY) * ch;
-        // t es Float32Array column-major 3x3: [m00,m10,m20, m01,m11,m21, m02,m12,m22]
-        const sy = t[4];   // m[1][1] = sy en la diagonal
-        const ty = t[7];   // m[2][1] = ty
-        const centered_y = (tcY - 0.5 - ty) / (sy || 1);
-        return Math.max(0, Math.min(ch, (0.5 - centered_y) * ch));
-    },
-
-    // Convierte texcoord.x [0,1] de volumen → posición X en canvas del viewport MPR
-    _mprTexcoordToScreenX(tcX, viewport, cw) {
-        const t = viewport._buildMprTransform ? viewport._buildMprTransform() : null;
-        if (!t) return tcX * cw;
-        const sx = t[0];   // m[0][0] = sx
-        const tx = t[6];   // m[2][0] = tx
-        const centered_x = (tcX - 0.5 - tx) / (sx || 1);
-        return Math.max(0, Math.min(cw, (0.5 + centered_x) * cw));
-    },
-
-    /* ── Crosshair del probe ──────────────────────────── */
     drawCrosshair(viewport) {
         const pos = viewport.state.mousePos;
         if (!pos) return;

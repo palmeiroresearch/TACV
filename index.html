@@ -224,7 +224,7 @@
                 <button class="tool-btn" id="btnCopy" data-cid="btn-copy" title="Copiar al portapapeles">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                 </button>
-                <button class="tool-btn toggle-btn" id="btnAnonymize" data-cid="btn-anonymize" title="Anonimizar — oculta nombre/ID/DOB del paciente en el overlay">Anon</button>
+                <button class="tool-btn toggle-btn" id="btnAnonymize" data-cid="btn-anonymize" title="Ocultar datos en pantalla. No elimina texto incrustado en las imágenes">Anon</button>
                 <button class="tool-btn" id="btnCaseLibrary" data-cid="btn-library" title="Biblioteca de casos (Ctrl+B)">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
                 </button>
@@ -457,7 +457,7 @@
                 <button class="rp-btn-mini" id="rpCaseCodeReset"
                         title="Volver al código derivado del StudyInstanceUID">⟲</button>
             </div>
-            <div class="rp-field-hint">Anonimizado. Nunca se exporta nombre ni ID de paciente.</div>
+            <div class="rp-field-hint">Exportación seudonimizada. Evita identificadores personales en los campos manuales.</div>
         </div>
 
         <div class="rp-field">
@@ -727,7 +727,7 @@
             <label class="tc-item"><input type="checkbox" data-cid="btn-export-png" checked><span>Exportar PNG</span></label>
             <label class="tc-item"><input type="checkbox" data-cid="btn-export-report" checked><span>Reporte HTML</span></label>
             <label class="tc-item"><input type="checkbox" data-cid="btn-copy" checked><span>Copiar imagen</span></label>
-            <label class="tc-item"><input type="checkbox" data-cid="btn-anonymize" checked><span>Anonimizar</span></label>
+            <label class="tc-item"><input type="checkbox" data-cid="btn-anonymize" checked><span>Ocultar datos</span></label>
         </div>
         <div class="tc-group">
             <div class="tc-group-label">Paneles</div>

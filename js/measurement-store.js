@@ -144,6 +144,7 @@ const MeasurementStore = {
     },
 
     clearAll() {
+        this._planos.clear();
         this._store.clear();
         this._notes.clear();
         this._persist();
@@ -178,6 +179,7 @@ const MeasurementStore = {
 
     /* ── Geometría / estadísticas ──────────────────────── */
     computeDistance(p1, p2, pixelSpacing) {
+        if (pixelSpacing === null) return null;
         const [rs, cs] = pixelSpacing || [1, 1];
         const dx = (p2.x - p1.x) * cs;
         const dy = (p2.y - p1.y) * rs;

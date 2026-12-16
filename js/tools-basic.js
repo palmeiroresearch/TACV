@@ -99,7 +99,10 @@ ToolHandlers[TOOL_IDS.PROBE] = {
            MPR del volumen reconstruido; la herramienta no tiene por que
            saber de cual de los dos se trata. */
         const valor = viewport.huEnCanvas(pos.x, pos.y);
-        if (valor == null) return;
+        if (valor == null) {
+            document.getElementById('probeTooltip').classList.add('hidden');
+            return;
+        }
         const hu = Math.round(valor);
 
         const tooltip = document.getElementById('probeTooltip');

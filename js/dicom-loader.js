@@ -23,17 +23,18 @@ const DicomLoader = {
         }
     },
 
+    isCandidate(f) {
+        return !f.name.startsWith('.') && !/^DICOMDIR$/i.test(f.name) &&
+            (/\.dcm$|\.dicom$/i.test(f.name) || !f.name.includes('.'));
+    },
+
     /* ── Cargar lista de Files ──────────────────────── */
     async loadFiles(files, { onProgress, onFrameLoaded } = {}) {
         this._onProgress    = onProgress;
         this._onFrameLoaded = onFrameLoaded;
 
         // Filtrar solo .dcm o sin extensión (DICOM no siempre tiene extensión)
-        const dcmFiles = Array.from(files).filter(f =>
-            f.name.toLowerCase().endsWith('.dcm') ||
-            f.name.toLowerCase().endsWith('.dicom') ||
-            !f.name.includes('.')
-        );
+        const dcmFiles = Array.from(files).filter(this.isCandidate);
 
         if (!dcmFiles.length) {
             UI.showToast('No se encontraron archivos DICOM (.dcm)', 'warning');
@@ -41,12 +42,18 @@ const DicomLoader = {
         }
 
         let loaded = 0;
+        let failure = null;
         const total = dcmFiles.length;
         const frames = new Array(total).fill(null);
 
         return new Promise((resolve) => {
             const checkDone = () => {
                 if (loaded === total) {
+                    if (failure) {
+                        UI.showToast('Carga cancelada. No se pudo leer toda la serie. ' + failure, 'error', 8500);
+                        resolve([]);
+                        return;
+                    }
                     const valid = frames.filter(Boolean);
                     // Ordenar por instanceNumber
                     valid.sort((a, b) => (a.instanceNumber ?? 0) - (b.instanceNumber ?? 0));
@@ -54,21 +61,36 @@ const DicomLoader = {
                 }
             };
 
-            dcmFiles.forEach((file, idx) => {
-                this._readFile(file).then(buffer => {
-                    this._dispatchToWorker(buffer, file.name).then(frame => {
-                        frames[idx] = frame;
-                        loaded++;
-                        onProgress && onProgress(loaded, total);
-                        onFrameLoaded && onFrameLoaded(frame, loaded - 1);
-                        checkDone();
-                    }).catch(err => {
-                        console.warn(`Error en ${file.name}:`, err);
-                        loaded++;
-                        onProgress && onProgress(loaded, total);
-                        checkDone();
-                    });
-                });
+            dcmFiles.forEach(async (file, idx) => {
+                try {
+                    const buffer = await this._readFile(file);
+                    const f = await this._dispatchToWorker(buffer, file.name);
+                    // Identificador de reimportación sin publicar los UID originales.
+                    if (globalThis.crypto?.subtle) {
+                        // Un archivo corregido puede reutilizar el SOP. Las medidas
+                        // previas tampoco se aplican a píxeles distintos.
+                        const pixels = new Uint8Array(await crypto.subtle.digest('SHA-256', f.pixelData));
+                        const identity = [Array.from(pixels), f.studyInstanceUID, f.seriesInstanceUID, f.sopInstanceUID,
+                            f.frameOfReferenceUID, f.patientID, f.patientName, f.imagePosition,
+                            f.imageOrientation, f.rows, f.cols, f.pixelSpacing, f.rescaleSlope, f.rescaleIntercept];
+                        const bytes = new TextEncoder().encode(JSON.stringify(identity));
+                        const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+                        f.imageKey = Array.from(hash, b => b.toString(16).padStart(2, '0')).join('');
+                    }
+                    frames[idx] = f;
+                } catch (err) {
+                    failure ||= /^(DICOM multiframe|Sintaxis DICOM|Solo se admite|Longitud de|Formato de)/.test(err.message)
+                        ? err.message : 'Verifica los archivos.';
+                    // La carpeta puede dejar de estar disponible tras indexarla.
+                    console.warn('No se pudo leer una imagen DICOM', idx + 1);
+                }
+                const current = loaded++;
+                try {
+                    onProgress?.(loaded, total);
+                    if (frames[idx]) onFrameLoaded?.(frames[idx], current);
+                } finally {
+                    checkDone();
+                }
             });
         });
     },
@@ -79,6 +101,7 @@ const DicomLoader = {
             const reader = new FileReader();
             reader.onload  = (e) => resolve(e.target.result);
             reader.onerror = () => reject(new Error(`Error leyendo ${file.name}`));
+            reader.onabort = () => reject(new Error('Lectura cancelada'));
             reader.readAsArrayBuffer(file);
         });
     },

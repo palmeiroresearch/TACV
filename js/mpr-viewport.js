@@ -306,6 +306,7 @@ class MprViewport extends Viewport {
      * `ResearchCore.sliceSpacing` calcula proyectando sobre la normal.
      */
     espaciadoDeMedicion() {
+        if (this.mprPlane === 'axial') return super.espaciadoDeMedicion();
         const dims = MprVolume.getDims();
         if (!dims) return null;
         return [dims.spacingZ,
@@ -359,6 +360,7 @@ class MprViewport extends Viewport {
     }
 
     canvasToImage(cx, cy) {
+        if (this.mprPlane === 'axial') return super.canvasToImage(cx, cy);
         const g = this._geomMpr(this.glCanvas.offsetWidth  || this.glCanvas.width,
                                 this.glCanvas.offsetHeight || this.glCanvas.height);
         if (!g) return { x: 0, y: 0 };
@@ -368,6 +370,7 @@ class MprViewport extends Viewport {
     }
 
     imageToCanvas(ix, iy) {
+        if (this.mprPlane === 'axial') return super.imageToCanvas(ix, iy);
         const g = this._geomMpr(this.glCanvas.offsetWidth  || this.glCanvas.width,
                                 this.glCanvas.offsetHeight || this.glCanvas.height);
         if (!g) return { x: 0, y: 0 };
@@ -384,10 +387,7 @@ class MprViewport extends Viewport {
      * ecuacion que usa el fragment shader —origen + x·derecha + y·arriba—
      * para que la cifra salga del voxel que se esta viendo.
      *
-     * La pendiente y el intercepto se toman del PRIMER corte de la
-     * serie, igual que hace el shader. Si variaran entre cortes el
-     * volumen ya estaria mal construido, porque se sube como un solo
-     * bloque de valores crudos.
+     * La sonda toma el vóxel original y los coeficientes de su corte.
      */
     huEnCanvas(cx, cy) {
         if (this.mprPlane === 'axial') return super.huEnCanvas(cx, cy);
@@ -407,7 +407,8 @@ class MprViewport extends Viewport {
         const crudo = MprVolume.valorCrudoEn(n[0], n[1], n[2]);
         if (crudo == null) return null;
 
-        const ref = (typeof SeriesPanel !== 'undefined' ? SeriesPanel.getSeries() : [])[0];
+        const ref = MprVolume._series[Math.floor(n[2] * MprVolume.getDims().depth)];
+        if (ref?.rescaleSlopeMissing || ref?.rescaleInterceptMissing) return null;
         return crudo * (ref?.rescaleSlope ?? 1) + (ref?.rescaleIntercept ?? 0);
     }
 
@@ -420,8 +421,11 @@ class MprViewport extends Viewport {
 
         // buildForContext verifica internamente si la textura está vigente (version)
         // y la re-sube si hay una serie nueva. Siempre llamarlo — es idempotente.
-        if (!MprVolume.isReady()) return;
-        if (!MprVolume.buildForContext(this.renderer.gl)) return;
+        if (!MprVolume.isReady() || !MprVolume.buildForContext(this.renderer.gl)) {
+            this.clearFrame();
+            this._refrescarAviso();
+            return;
+        }
 
         const gl  = this.renderer.gl;
         const rdr = this.renderer;
@@ -446,9 +450,8 @@ class MprViewport extends Viewport {
         // Windowing
         const ww  = this.state.windowWidth;
         const wc  = this.state.windowCenter;
-        const ref = SeriesPanel.getSeries()[0];
-        gl.uniform1f(this._mprUniforms.slope,     ref?.rescaleSlope     ?? 1);
-        gl.uniform1f(this._mprUniforms.intercept, ref?.rescaleIntercept ?? -1024);
+        gl.uniform1f(this._mprUniforms.slope, 1);
+        gl.uniform1f(this._mprUniforms.intercept, 0);
         gl.uniform1f(this._mprUniforms.wMin, wc - ww / 2);
         gl.uniform1f(this._mprUniforms.wMax, wc + ww / 2);
         gl.uniform1i(this._mprUniforms.invert, this.state.isInverted ? 1 : 0);
@@ -493,6 +496,7 @@ class MprViewport extends Viewport {
     }
 
     setSliceFraction(f) {
+        if (ToolState.activeViewport === this) ToolState.cancelInteraction();
         this._sliceFraction = Math.max(0.01, Math.min(0.99, f));
         this.render();
         if (typeof ViewportLayout !== 'undefined') {
@@ -501,8 +505,14 @@ class MprViewport extends Viewport {
     }
 
     /* ── Cine MPR ─────────────────────────────────────── */
+    destroy() {
+        this.stopMprCine();
+        super.destroy();
+    }
+
     startMprCine() {
-        if (this._cineInterval) return;
+        if (this._cineInterval || !MprVolume.isReady()) return;
+        ToolState.cancelInteraction();
         if (this._cineBtnEl) { this._cineBtnEl.textContent = '⏸'; }
         this._cineInterval = setInterval(() => {
             this._sliceFraction += this._cineDir * 0.025;
@@ -528,7 +538,7 @@ class MprViewport extends Viewport {
         const gc = this.glCanvas;
         gc.addEventListener('mousedown', (e) => { if (e.button === 0) { downX = e.clientX; downY = e.clientY; } });
         gc.addEventListener('mouseup',   (e) => {
-            if (e.button !== 0) return;
+            if (e.button !== 0 || ToolState.activeTool !== TOOL_IDS.POINTER) return;
             if (Math.hypot(e.clientX - downX, e.clientY - downY) < 6) {
                 this._navigateToClick(e.clientX, e.clientY);
             }

@@ -364,13 +364,11 @@ const ResearchPanel = {
         /* ── Avisos de exactitud del estudio ── */
         const frame = vp?.state.frame;
         const accWarn = [];
-        if (frame?.rescaleInterceptMissing) {
-            accWarn.push('Este estudio NO tiene RescaleIntercept: se asume 0. Verificá las UH ' +
-                         'contra otra herramienta antes de medir.');
+        if (frame?.rescaleInterceptMissing || frame?.rescaleSlopeMissing) {
+            accWarn.push('Faltan coeficientes de reescalado. No se pueden verificar las UH.');
         }
-        if (frame?.pixelSpacing?.[0] === 1 && frame?.pixelSpacing?.[1] === 1) {
-            accWarn.push('PixelSpacing no encontrado: las áreas y los volúmenes están en ' +
-                         'unidades de píxel, no en mm.');
+        if (frame && !frame.pixelSpacing) {
+            accWarn.push('Falta PixelSpacing. Se han bloqueado las mediciones físicas.');
         }
         if (!ResearchMode.isActive()) {
             accWarn.push('El modo investigación está DESACTIVADO: el procesamiento de imagen ' +

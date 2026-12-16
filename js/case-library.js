@@ -14,7 +14,10 @@ const CaseLibrary = (() => {
     let _index         = [];   // [{folderName, patientName, studyDate, studyDateFmt, studyType, seriesDesc, sliceCount, _handle?}]
     let _rootDir       = null; // FileSystemDirectoryHandle con permiso confirmado esta sesión
     let _storedHandle  = null; // Handle restaurado de IDB, permiso pendiente de confirmar
-    let _sesFiles      = null; // Map<folderName, File[]> (webkitdirectory, session only)
+    let _sesFiles      = null; // Map<folderName, File[]> (webkitdirectory)
+    let _selection     = new Map(); // estudio → cabecera e imágenes de la selección local
+    let _sessionOnly   = false;
+    let _busy          = false;
 
     // Cache LRU de frames ya parseados — evita re-leer disco y re-parsear DICOM
     const CACHE_MAX  = 5;
@@ -45,9 +48,14 @@ const CaseLibrary = (() => {
         document.getElementById('btnClOpenFolder')?.addEventListener('click', _openFolder);
         document.getElementById('btnClRefresh')?.addEventListener('click', _refresh);
 
-        document.getElementById('clDirInput')?.addEventListener('change', (e) => {
-            if (e.target.files?.length) _indexFromFileList(e.target.files);
+        const input = document.getElementById('clDirInput');
+        _sessionOnly = input?.hasAttribute('data-session-only');
+        input?.addEventListener('change', (e) => {
+            if (!e.target.files?.length) return;
+            if (_sessionOnly) _indexSession(Array.from(e.target.files));
+            else _indexFromFileList(e.target.files);
         });
+        if (_sessionOnly) return;
 
         Storage.loadLibraryIndex().then(cached => {
             if (cached?.length) {
@@ -73,6 +81,12 @@ const CaseLibrary = (() => {
 
     /* ── Open / Close / Toggle ────────────────────────── */
     function open() {
+        const search = document.getElementById('clSearch');
+        if (search) {
+            search.disabled = MetadataPanel.hidden;
+            if (search.disabled) search.value = '';
+            _renderList(search.value);
+        }
         document.getElementById('caseLibraryModal')?.classList.remove('hidden');
         setTimeout(() => document.getElementById('clSearch')?.focus(), 80);
     }
@@ -88,6 +102,15 @@ const CaseLibrary = (() => {
 
     /* ── Abrir carpeta ────────────────────────────────── */
     async function _openFolder() {
+        // Electron ofrece showDirectoryPicker aunque sus permisos no estén
+        // concedidos. El selector de archivos solo expone la carpeta elegida.
+        if (_sessionOnly) {
+            if (_busy) return;
+            const input = document.getElementById('clDirInput');
+            input.value = '';
+            input.click();
+            return;
+        }
         if (window.showDirectoryPicker) {
             try {
                 const handle = await window.showDirectoryPicker({ mode: 'readwrite' });
@@ -104,6 +127,7 @@ const CaseLibrary = (() => {
 
     /* ── Reindexar (reusar handle guardado si es posible) */
     async function _refresh() {
+        if (_sessionOnly) return _openFolder();
         if (_rootDir) { await _indexFromDirHandle(_rootDir); return; }
 
         const candidate = _storedHandle || await Storage.loadRootHandle();
@@ -166,7 +190,7 @@ const CaseLibrary = (() => {
         // Primer archivo de la serie principal → header only
         let firstFile = null;
         for await (const [, fh] of mainHandle.entries()) {
-            if (fh.kind === 'file') { firstFile = await fh.getFile(); break; }
+            if (fh.kind === 'file' && DicomLoader.isCandidate(fh)) { firstFile = await fh.getFile(); break; }
         }
         if (!firstFile) return null;
 
@@ -182,6 +206,92 @@ const CaseLibrary = (() => {
         return _makeEntry(folderName, meta, maxCount, mainHandle, caseMeta);
     }
 
+    // Demo local. La carpeta puede contener archivos sueltos o cualquier
+    // número de subcarpetas. Identificamos la serie por su cabecera DICOM.
+    async function _indexSession(files) {
+        if (_busy) return;
+        _busy = true;
+        const studies = new Map();
+        let skipped = 0;
+        try {
+            const candidates = files.filter(f =>
+                !f.webkitRelativePath.split('/').some(p => p.startsWith('.') || p === '__MACOSX') &&
+                DicomLoader.isCandidate(f));
+            _showProgress(0, candidates.length, 'archivos');
+            for (const [i, file] of candidates.entries()) {
+                if (i % 20 === 0) _showProgress(i, candidates.length, 'archivos');
+                let meta;
+                try {
+                    for (const limit of [131072, 2097152]) {
+                        meta = DicomBridge.parseHeaderOnly(await file.slice(0, limit).arrayBuffer());
+                        if (meta?.hasPixels || file.size <= limit) break;
+                    }
+                } catch { /* Se informa el total de archivos omitidos al terminar. */ }
+                if (!meta?.hasPixels || !meta.studyInstanceUID || !meta.seriesInstanceUID ||
+                    !meta.sopInstanceUID) { skipped++; continue; }
+                if (meta.localizer) continue;
+                const study = JSON.stringify([meta.patientID, meta.patientName, meta.studyInstanceUID]);
+                if (!studies.has(study)) studies.set(study, new Map());
+                const series = studies.get(study);
+                if (!series.has(meta.seriesInstanceUID)) {
+                    series.set(meta.seriesInstanceUID, { meta, images: new Map() });
+                }
+                series.get(meta.seriesInstanceUID).images.set(meta.sopInstanceUID, file);
+            }
+
+            const entries = [];
+            const selection = new Map();
+            for (const [key, series] of studies) {
+                // Igual que en la web, abrir la serie principal de cada estudio.
+                const [main] = [...series.values()].sort((a, b) => b.images.size - a.images.size);
+                const entry = _makeEntry(key, main.meta, main.images.size, null);
+                entry.patientName = _fmtName(main.meta.patientName);
+                entry.label = _index.find(old => old.folderName === key)?.label ?? '';
+                entries.push(entry);
+                selection.set(key, main);
+            }
+            if (!entries.length) {
+                _renderList(document.getElementById('clSearch').value);
+                UI.showToast('No se encontraron imágenes DICOM válidas. Selecciona una carpeta descomprimida.', 'warning', 6500);
+                return;
+            }
+            _selection = selection;
+            document.getElementById('clSearch').value = '';
+            _finalize(entries);
+            if (skipped) UI.showToast('Archivos sin cabecera DICOM válida o sin identificadores: ' + skipped, 'warning', 6000);
+        } finally {
+            _busy = false;
+        }
+    }
+
+    async function _loadSession(entry) {
+        if (_busy) return;
+        const source = _selection.get(entry.folderName);
+        if (!source) return;
+        _busy = true;
+        UI.showLoadingBar();
+        try {
+            const frames = await DicomLoader.loadFiles([...source.images.values()], {
+                onProgress: (n, total) => UI.updateLoadingBar(n, total),
+            });
+            const { meta, images } = source;
+            if (frames.length !== images.size || new Set(frames.map(f => f.sopInstanceUID)).size !== images.size ||
+                frames.some(f => !images.has(f.sopInstanceUID) || f.studyInstanceUID !== meta.studyInstanceUID ||
+                    f.seriesInstanceUID !== meta.seriesInstanceUID || f.patientID !== meta.patientID ||
+                    f.patientName !== (meta.patientName || 'Anónimo'))) {
+                UI.showToast('La serie cambió o está incompleta. Vuelve a seleccionar la carpeta.', 'error', 7000);
+                return;
+            }
+            close();
+            activateFrames(frames);
+        } catch {
+            UI.showToast('No se pudo leer el estudio. Vuelve a seleccionar la carpeta.', 'error', 7000);
+        } finally {
+            UI.hideLoadingBar();
+            _busy = false;
+        }
+    }
+
     /* ── Indexar via webkitdirectory FileList ─────────── */
     async function _indexFromFileList(fileList) {
         _sesFiles = new Map();
@@ -190,6 +300,7 @@ const CaseLibrary = (() => {
         // Estructura esperada: root/patient/study/series/file.dcm (5 partes)
         const byPatient = new Map();
         for (const file of fileList) {
+            if (!DicomLoader.isCandidate(file)) continue;
             const parts = (file.webkitRelativePath || file.name).split('/');
             if (parts.length < 5) continue;
             const patientKey = parts[1];
@@ -224,20 +335,27 @@ const CaseLibrary = (() => {
 
     /* ── Cargar caso en el viewer ─────────────────────── */
     async function _loadCase(entry) {
+        if (_sessionOnly) return _loadSession(entry);
         close();
 
         // ── 1. In-memory cache: instantáneo ──────────────────────
-        const cached = _cacheGet(entry.folderName);
-        if (cached) {
+        if (!entry.cacheKey || !entry.source) {
+            UI.showToast('Reindexa la biblioteca para verificar las imágenes de este estudio.', 'warning');
+            return;
+        }
+        const matches = f => JSON.stringify([f.studyInstanceUID, f.seriesInstanceUID,
+            f.patientID, f.patientName]) === JSON.stringify(entry.source);
+        const cached = _cacheGet(entry.cacheKey);
+        if (cached?.every(matches)) {
             activateFrames(cached);
             return;
         }
 
         // ── 2. IDB frame cache: sin permisos de archivo ───────────
         //    Persiste entre sesiones → resuelve el problema mobile
-        const idbFrames = await Storage.loadFrameCache(entry.folderName);
-        if (idbFrames) {
-            _cacheSet(entry.folderName, idbFrames);   // calentar in-memory también
+        const idbFrames = await Storage.loadFrameCache(entry.cacheKey);
+        if (idbFrames?.length && idbFrames.every(f => f.imageKey && matches(f))) {
+            _cacheSet(entry.cacheKey, idbFrames);   // calentar in-memory también
             activateFrames(idbFrames);
             return;
         }
@@ -276,16 +394,18 @@ const CaseLibrary = (() => {
 
         const allFrames = await DicomLoader.loadFiles(files, {
             onProgress:    (loaded, total) => UI.updateLoadingBar(loaded, total),
-            onFrameLoaded: (frame, idx) => {
-                if (idx === 0) { const vp = ViewportLayout.getActive(); if (vp) vp.loadFrame(frame, 0, 1); }
-            },
         });
 
         UI.hideLoadingBar();
 
-        if (allFrames?.length) {
-            _cacheSet(entry.folderName, allFrames);
-            Storage.saveFrameCache(entry.folderName, allFrames);  // persiste entre sesiones
+        if (!allFrames?.length) return;
+        if (!allFrames.every(matches)) {
+            UI.showToast('El contenido de la carpeta cambió. Reindexa la biblioteca.', 'error');
+            return;
+        }
+        if (allFrames.every(f => f.imageKey)) {
+            _cacheSet(entry.cacheKey, allFrames);
+            Storage.saveFrameCache(entry.cacheKey, allFrames);  // persiste entre sesiones
         }
         activateFrames(allFrames);
     }
@@ -326,6 +446,8 @@ const CaseLibrary = (() => {
             return;
         }
 
+        const hidden = MetadataPanel.hidden;
+        if (hidden) filter = '';
         const q = (filter || '').trim().toLowerCase();
         const filtered = q
             ? _index.filter(e =>
@@ -338,7 +460,7 @@ const CaseLibrary = (() => {
 
         if (count) {
             count.textContent = filtered.length === _index.length
-                ? `${_index.length} estudios`
+                ? (_index.length === 1 ? '1 estudio' : `${_index.length} estudios`)
                 : `${filtered.length} de ${_index.length}`;
         }
 
@@ -347,12 +469,19 @@ const CaseLibrary = (() => {
             return;
         }
 
-        body.innerHTML = filtered.map(e => `
-            <div class="cl-case" data-folder="${_esc(e.folderName)}">
+        body.innerHTML = filtered.map((e,i) => hidden ? `
+            <div class="cl-case">
+                <div class="cl-case-info">
+                    <div class="cl-case-name">Estudio ${i+1}</div>
+                    <div class="cl-case-meta">${e.sliceCount} imágenes</div>
+                </div>
+                <button class="cl-case-open">Abrir</button>
+            </div>` : `
+            <div class="cl-case">
                 <div class="cl-case-info">
                     <div class="cl-case-name">${_esc(e.patientName)}</div>
                     ${e.studyType ? `<div class="cl-case-type">${_esc(e.studyType)}</div>` : ''}
-                    <div class="cl-case-meta">${e.studyDateFmt || '—'} · ${e.sliceCount} sl</div>
+                    <div class="cl-case-meta">${_esc(e.studyDateFmt || '—')} · ${e.sliceCount} sl</div>
                     <div class="cl-case-label-row">
                         <span class="cl-case-label${e.label ? '' : ' cl-case-label--empty'}">
                             ${e.label ? `🏷 ${_esc(e.label)}` : '<span class="cl-label-placeholder">+ Diagnóstico</span>'}
@@ -368,7 +497,7 @@ const CaseLibrary = (() => {
                 e.stopPropagation(); _loadCase(filtered[i]);
             });
             row.addEventListener('dblclick', () => _loadCase(filtered[i]));
-            _bindLabelEdit(row, filtered, i);
+            if (!hidden) _bindLabelEdit(row, filtered, i);
         });
     }
 
@@ -424,13 +553,13 @@ const CaseLibrary = (() => {
     }
 
     /* ── Progress bar ─────────────────────────────────── */
-    function _showProgress(done, total) {
+    function _showProgress(done, total, unit = 'casos') {
         const body = document.getElementById('clBody');
         if (!body) return;
         const pct = total ? Math.round(done / total * 100) : 0;
         body.innerHTML = `
             <div class="cl-progress">
-                <div class="cl-progress-msg">Indexando ${done} / ${total} casos...</div>
+                <div class="cl-progress-msg">Indexando ${done} / ${total} ${unit}...</div>
                 <div class="cl-progress-bar">
                     <div class="cl-progress-fill" style="width:${pct}%"></div>
                 </div>
@@ -441,6 +570,11 @@ const CaseLibrary = (() => {
     function _makeEntry(folderName, meta, sliceCount, handle, caseMeta = {}) {
         return {
             folderName,
+            // Cada reindexación tiene su propio espacio, incluso entre raíces homónimas.
+            cacheKey: crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'),
+            source: meta?.studyInstanceUID && meta.seriesInstanceUID ? [
+                meta.studyInstanceUID, meta.seriesInstanceUID, meta.patientID, meta.patientName || 'Anónimo'
+            ] : null,
             patientName:  _fmtName(meta?.patientName || folderName),
             studyDate:    meta?.studyDate || '',
             studyDateFmt: _fmtDate(meta?.studyDate || ''),
@@ -456,6 +590,7 @@ const CaseLibrary = (() => {
         // 1. Actualizar índice en memoria
         const entry = _index.find(c => c.folderName === folderName);
         if (entry) entry.label = label;
+        if (_sessionOnly) return;
 
         // 2. Persistir en IDB (siempre, incluso en mobile)
         // tac-meta.json se escribe solo al re-indexar (botón ⟳), no aquí,
@@ -466,7 +601,7 @@ const CaseLibrary = (() => {
     function _finalize(entries) {
         _index = entries.sort((a, b) => b.studyDate.localeCompare(a.studyDate));
         // Persistir solo datos serializables (sin _handle)
-        Storage.saveLibraryIndex(_index.map(({ _handle, ...rest }) => rest));
+        if (!_sessionOnly) Storage.saveLibraryIndex(_index.map(({ _handle, ...rest }) => rest));
         _renderList(document.getElementById('clSearch')?.value || '');
     }
 

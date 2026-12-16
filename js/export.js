@@ -1,6 +1,13 @@
 'use strict';
 
 const Export = {
+    _protected() {
+        return MetadataPanel.hidden || ResearchMode.isActive();
+    },
+
+    _escape(value) {
+        return String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    },
     /* ── PNG ─────────────────────────────────────────── */
     async exportPNG(viewport) {
         viewport = viewport || ViewportLayout.getActive();
@@ -35,13 +42,15 @@ const Export = {
     async print(viewport) {
         viewport = viewport || ViewportLayout.getActive();
         if (!viewport?.state.frame) return;
+        const f = viewport.state.frame;
         const blob   = await viewport.captureBlob('image/png');
+        if (viewport.state.frame !== f) return;
         const url    = URL.createObjectURL(blob);
         const win    = window.open('', '_blank');
-        const f      = viewport.state.frame;
+        if (!win) { URL.revokeObjectURL(url); UI.showToast('Impresión no disponible', 'warning'); return; }
         win.document.write(`
             <!DOCTYPE html><html><head>
-            <title>TAC Viewer — ${f.patientName || 'Imagen'}</title>
+            <title>TAC Viewer — ${this._protected() ? 'Imagen' : this._escape(f.patientName)}</title>
             <style>
                 body { margin: 0; background: #000; display: flex; flex-direction: column;
                        align-items: center; justify-content: center; min-height: 100vh; }
@@ -49,7 +58,7 @@ const Export = {
                 p    { color: #fff; font: 12px/1 sans-serif; margin: 8px 0 0; }
             </style></head><body>
             <img src="${url}" onload="window.print()">
-            <p>${f.patientName || ''} — Slice ${viewport.state.sliceIndex + 1}</p>
+            <p>${this._protected() ? '' : this._escape(f.patientName)} — Slice ${viewport.state.sliceIndex + 1}</p>
             </body></html>
         `);
         win.document.close();
@@ -59,7 +68,7 @@ const Export = {
     /* ── Mediciones CSV ─────────────────────────────── */
     exportMeasurementsCSV() {
         const all   = MeasurementStore.getAll();
-        const notes = MeasurementStore.getAllNotes();
+        const notes = this._protected() ? [] : MeasurementStore.getAllNotes();
         if (!all.length && !notes.length) { UI.showToast('No hay mediciones ni notas para exportar', 'warning'); return; }
 
         const rows = ['Slice,Tipo,Valor,Unidad,Detalle'];
@@ -79,8 +88,8 @@ const Export = {
                                  `max=${n(s.max)} n=${s.count} area=${n(s.area)}mm2` : '';
                     break;
                 }
-                case 'arrow':  val = m.label || ''; break;
-                case 'text':   val = m.text || ''; break;
+                case 'arrow':  val = this._protected() ? '' : m.label || ''; break;
+                case 'text':   val = this._protected() ? '' : m.text || ''; break;
             }
             rows.push(`${m.sliceIndex + 1},${m.type},${val},${unit},"${detail}"`);
         });
@@ -104,6 +113,7 @@ const Export = {
         viewport = viewport || ViewportLayout.getActive();
         if (!viewport?.state.frame) { UI.showToast('No hay imagen cargada', 'warning'); return; }
 
+        if (!viewport.hasCurrentImage() || viewport !== ViewportLayout.getActive()) return;
         UI.showToast('Generando reporte…', 'info', 3500);
 
         const f    = viewport.state.frame;
@@ -131,8 +141,8 @@ const Export = {
                 case 'septum':    return m.shiftMm != null
                     ? `Desviación ${Math.abs(m.shiftMm).toFixed(1)} mm` : '—';
                 case 'abc_axis':  return `Eje ${m.axis} = ${m.distanceMm.toFixed(1)} mm`;
-                case 'arrow':     return m.label || 'Indicador visual';
-                case 'text':      return m.text || '—';
+                case 'arrow':     return research ? 'Indicador' : m.label || 'Indicador visual';
+                case 'text':      return research ? 'Texto oculto' : m.text || '—';
                 default:          return '—';
             }
         };
@@ -147,55 +157,59 @@ const Export = {
 
         // En modo investigación el informe no puede llevar datos del paciente:
         // es un documento que sale del dispositivo y acaba en una carpeta de estudio.
-        const research = (typeof ResearchMode !== 'undefined') && ResearchMode.isActive();
+        const research = this._protected();
 
         // ── Determinar qué slices capturar ──────────────────────────
         // Unión de slices con mediciones y slices con notas clínicas.
         // Si no hay ninguno: solo el slice actual (fallback).
-        const noteIdxs = MeasurementStore.getAllNotes().map(n => n.sliceIndex);
+        const noteIdxs = research ? [] : MeasurementStore.getAllNotes().map(n => n.sliceIndex);
         const annotatedIdxs = (all.length || noteIdxs.length)
             ? [...new Set([...all.map(m => m.sliceIndex), ...noteIdxs])].sort((a, b) => a - b)
             : [s.sliceIndex];
-
-        // Forzar anonimización del overlay quemado en las capturas
-        const origAnon = viewport.state.anonymized;
-        if (research) viewport.state.anonymized = true;
 
         const series      = SeriesPanel.getSeries();
         const origFrame   = viewport.state.frame;
         const origSlice   = viewport.state.sliceIndex;
         const origTotal   = viewport.state.totalSlices;
         const origTv      = viewport.state.tvEnabled;
-        viewport.state.tvEnabled = false; // evitar esperar al worker durante captura
 
         // ── Capturar imagen de cada slice anotado ───────────────────
         const captures = [];
+        // Capturar cada imagen y restaurarla antes de ceder el control.
+        // Ningún evento puede medir sobre el corte temporal del informe.
+        const unchanged = () => SeriesPanel.getSeries() === series &&
+            ViewportLayout.getActive() === viewport && viewport.state.frame === origFrame &&
+            this._protected() === research;
         for (const idx of annotatedIdxs) {
-            const frame = series[idx] ?? origFrame;
-            viewport.loadFrame(frame, idx, series.length || origTotal);
-            viewport.render();
-            await new Promise(r => requestAnimationFrame(r));
-            const blob = await viewport.captureBlob('image/png');
-            const b64  = await new Promise(r => {
+            if (!unchanged() || !series[idx]) return;
+            let pending;
+            try {
+                viewport.state.tvEnabled = false;
+                viewport.state.anonymized = research;
+                viewport.loadFrame(series[idx], idx, series.length);
+                pending = viewport.captureBlob('image/png');
+            } finally {
+                viewport.state.anonymized = MetadataPanel.hidden;
+                viewport.state.tvEnabled = origTv;
+                viewport.loadFrame(origFrame, origSlice, origTotal);
+            }
+            const blob = await pending;
+            const b64 = await new Promise((resolve, reject) => {
                 const rd = new FileReader();
-                rd.onload = () => r(rd.result);
+                rd.onload = () => resolve(rd.result);
+                rd.onerror = () => reject(rd.error);
                 rd.readAsDataURL(blob);
             });
+            if (!unchanged()) return;
             captures.push({ idx, b64,
                 measurements: all.filter(m => m.sliceIndex === idx),
-                note: MeasurementStore.getNote(idx) });
+                note: research ? null : MeasurementStore.getNote(idx) });
         }
-
-        // ── Restaurar slice original ─────────────────────────────────
-        viewport.state.tvEnabled  = origTv;
-        viewport.state.anonymized = origAnon;
-        viewport.loadFrame(origFrame, origSlice, origTotal);
-        viewport.render();
 
         // ── Construir secciones por slice ───────────────────────────
         const sliceSections = captures.map(({ idx, b64, measurements, note }) => {
             const mRows = measurements.map(m =>
-                `<tr><td>${typeEs[m.type] || m.type}</td><td>${fmtVal(m)}</td></tr>`
+                `<tr><td>${typeEs[m.type] || m.type}</td><td>${this._escape(fmtVal(m))}</td></tr>`
             ).join('');
             const mTable = mRows
                 ? `<table><thead><tr><th>Tipo</th><th>Valor</th></tr></thead><tbody>${mRows}</tbody></table>`
@@ -214,7 +228,7 @@ const Export = {
         // ── HTML final ───────────────────────────────────────────────
         const html = `<!DOCTYPE html><html lang="es"><head>
 <meta charset="UTF-8">
-<title>Reporte TAC — ${research ? (ResearchMode.getCaseCode() || 'Caso') : (f.patientName || 'Paciente')}</title>
+<title>Reporte TAC — ${this._escape(research ? (ResearchMode.getCaseCode() || 'Caso') : (f.patientName || 'Paciente'))}</title>
 <style>
   body{font-family:Arial,sans-serif;max-width:960px;margin:40px auto;color:#222;background:#fff}
   h1{font-size:22px;margin:0 0 4px}
@@ -235,26 +249,26 @@ const Export = {
 <h1>Informe de Imagen TAC</h1>
 <p style="font-size:12px;color:#888;margin:2px 0 16px">Generado: ${date}</p>
 ${research ? `<div class="research-banner">
-  MODO INVESTIGACIÓN — sin procesamiento de imagen · app v${APP_VERSION}
-  · caso ${ResearchMode.getCaseCode() || '—'}
-  · lector ${ResearchMode.getReaderId() || '—'}
+  ${ResearchMode.isActive() ? 'Modo investigación' : 'Datos ocultos'} · app v${APP_VERSION}
+  · caso ${this._escape(ResearchMode.getCaseCode() || '—')}
+  · lector ${this._escape(ResearchMode.getReaderId() || '—')}
 </div>` : ''}
 
-<h2>${research ? 'Datos del Estudio (anonimizado)' : 'Datos del Paciente y Estudio'}</h2>
+<h2>${research ? 'Datos del estudio (seudonimizado)' : 'Datos del Paciente y Estudio'}</h2>
 <dl class="meta">
   ${research ? `
-  <dt>Código de caso</dt><dd>${ResearchMode.getCaseCode() || '—'}</dd>
-  <dt>Lector</dt><dd>${ResearchMode.getReaderId() || '—'}</dd>` : `
-  <dt>Paciente</dt><dd>${f.patientName || '—'}</dd>
-  <dt>ID</dt><dd>${f.patientID || '—'}</dd>
-  <dt>Fecha nac.</dt><dd>${f.patientDOB || '—'}</dd>
-  <dt>Sexo</dt><dd>${f.patientSex || '—'}</dd>`}
-  <dt>Modalidad</dt><dd>${f.modality || 'CT'}</dd>
-  <dt>Fecha estudio</dt><dd>${f.studyDate || '—'}</dd>
-  <dt>Descripción</dt><dd>${f.studyDesc || f.seriesDesc || '—'}</dd>
-  ${research ? '' : `<dt>Institución</dt><dd>${f.institutionName || '—'}</dd>`}
-  <dt>Equipo</dt><dd>${[f.manufacturer, f.manufacturerModel].filter(Boolean).join(' ') || '—'}</dd>
-  <dt>kVp / Kernel</dt><dd>${[f.kvp, f.convolutionKernel].filter(Boolean).join(' / ') || '—'}</dd>
+  <dt>Código de caso</dt><dd>${this._escape(ResearchMode.getCaseCode() || '—')}</dd>
+  <dt>Lector</dt><dd>${this._escape(ResearchMode.getReaderId() || '—')}</dd>` : `
+  <dt>Paciente</dt><dd>${this._escape(f.patientName || '—')}</dd>
+  <dt>ID</dt><dd>${this._escape(f.patientID || '—')}</dd>
+  <dt>Fecha nac.</dt><dd>${this._escape(f.patientDOB || '—')}</dd>
+  <dt>Sexo</dt><dd>${this._escape(f.patientSex || '—')}</dd>`}
+  <dt>Modalidad</dt><dd>${this._escape(f.modality || 'CT')}</dd>
+  ${research ? '' : `<dt>Fecha estudio</dt><dd>${this._escape(f.studyDate || '—')}</dd>
+  <dt>Descripción</dt><dd>${this._escape(f.studyDesc || f.seriesDesc || '—')}</dd>`}
+  ${research ? '' : `<dt>Institución</dt><dd>${this._escape(f.institutionName || '—')}</dd>`}
+  <dt>Equipo</dt><dd>${this._escape([f.manufacturer, f.manufacturerModel].filter(Boolean).join(' ') || '—')}</dd>
+  <dt>kVp / Kernel</dt><dd>${this._escape([f.kvp, f.convolutionKernel].filter(Boolean).join(' / ') || '—')}</dd>
   <dt>W/L</dt><dd>${Math.round(s.windowWidth)} / ${Math.round(s.windowCenter)}</dd>
   <dt>Slices con anotaciones</dt><dd>${annotatedIdxs.length}</dd>
 </dl>
@@ -282,18 +296,16 @@ ${sliceSections}
     /* ════════════════════════════════════════════════════════
        Exportación de investigación
 
-       NUNCA incluye nombre, ID, fecha de nacimiento, sexo del
-       paciente ni institución: solo el código de caso anonimizado,
-       derivado del StudyInstanceUID. Todo el procesamiento ocurre
-       en el navegador; estos archivos se escriben en el disco del
-       usuario y no se envían a ningún sitio.
+       Seudonimización local. Revisar los códigos manuales y los
+       metadatos técnicos antes de compartir cualquier resultado.
        ════════════════════════════════════════════════════════ */
 
     /** Metadatos técnicos del estudio, sin datos identificativos. */
     _researchMeta() {
         const frames = SeriesPanel.getSeries() || [];
-        const f = frames[0] || ViewportLayout.getActive()?.state.frame;
-        if (!f) return null;
+        const f = frames[0];
+        const vp = ViewportLayout.getActive();
+        if (!f || !vp || (!vp.hasCurrentImage() && !['coronal','sagital'].includes(vp.mprPlane))) return null;
 
         const spacing = ResearchCore.sliceSpacing(frames);
 
@@ -313,20 +325,13 @@ ${sliceSections}
             // Metadatos técnicos del DICOM
             dicom: {
                 modality:            f.modality || null,
-                studyDate:           f.studyDate || null,
-                studyTime:           f.studyTime || null,
-                acquisitionDate:     f.acquisitionDate || null,
-                acquisitionTime:     f.acquisitionTime || null,
                 manufacturer:        f.manufacturer || null,
                 manufacturerModelName: f.manufacturerModel || null,
                 kvp:                 f.kvp ?? null,
                 tubeCurrent:         f.tubeCurrent ?? null,
                 exposure:            f.exposure ?? null,
                 convolutionKernel:   f.convolutionKernel || null,
-                protocolName:        f.protocolName || null,
                 bodyPart:            f.bodyPart || null,
-                seriesDescription:   f.seriesDesc || null,
-                studyDescription:    f.studyDesc || null,
                 sliceThickness:      f.sliceThickness ?? null,
                 spacingBetweenSlices: f.spacingBetweenSlices ?? null,
                 pixelSpacing:        f.pixelSpacing || null,
@@ -367,20 +372,17 @@ ${sliceSections}
 
         // Todas las ROI con sus estadísticas Y sus coordenadas, para poder
         // repintarlas sobre el mismo estudio en una auditoría.
-        const measurements = MeasurementStore.getAll().map(m => {
+        // La clave SHA-256 incluye estudio, serie y SOP. Los campos libres
+        // y el nombre del archivo de origen no salen en investigación.
+        const measurements = MeasurementStore.getAll().filter(m => m.type !== 'text').map(m => {
             const f = frames[m.sliceIndex];
-            return {
-                ...m,
-                // Ancla al corte por SOPInstanceUID: el índice de corte por sí
-                // solo no identifica el corte si la serie se recarga distinta.
-                sopInstanceUID: f?.sopInstanceUID ?? null,
-                instanceNumber: f?.instanceNumber ?? null,
-            };
+            const { text, label, importedFrom, sopInstanceUID, ...measurement } = m;
+            return { ...measurement, imageKey: f?.imageKey, instanceNumber: f?.instanceNumber };
         });
 
         return {
             format:        'tacv-research',
-            formatVersion: 2,
+            formatVersion: 3,
             meta,
             nwu: {
                 perSlice: results.perSlice,
@@ -401,15 +403,20 @@ ${sliceSections}
                se tira: sale en su propio bloque, con sus columnas, y
                con los avisos de espaciado que tenia el volumen cuando
                se midio. */
-            planos: MeasurementStore.getTodasDePlano(),
-            notes: MeasurementStore.getAllNotes(),
+            seriesKeys: frames.map(f => f.imageKey),
+            planos: MeasurementStore.getTodasDePlano().map(({text, label, importedFrom, ...m}) => m),
+            notes: [],
         };
     },
 
     exportResearchJSON() {
         const doc = this.buildResearchDocument();
         if (!doc) { UI.showToast('No hay estudio abierto', 'warning'); return; }
-        if (!doc.measurements.length) {
+        if (!doc.meta.studyHash || doc.seriesKeys.some(k => !k) || doc.measurements.some(m => !m.imageKey)) {
+            UI.showToast('No se pudo verificar la identidad de las imágenes. Reintenta en un contexto seguro.', 'warning');
+            return;
+        }
+        if (!doc.measurements.length && !doc.planos.length) {
             UI.showToast('No hay mediciones para exportar', 'warning'); return;
         }
         this._warnIfNotResearchMode();
@@ -438,7 +445,7 @@ ${sliceSections}
 
         /* ── Bloque 1: estudio ── */
         lines.push('# TACV — Exportación de investigación');
-        lines.push('# Datos anonimizados: no contiene nombre ni identificador de paciente.');
+        lines.push('# Datos seudonimizados. Revisar los códigos de caso y lector antes de compartir.');
         lines.push('');
         lines.push('SECCION,Clave,Valor');
         const studyRows = [
@@ -448,8 +455,6 @@ ${sliceSections}
             ['FechaHoraMedicion',     m.measuredAt],
             ['VersionApp',            m.appVersion],
             ['ModoInvestigacion',     m.researchMode ? 'si' : 'NO'],
-            ['StudyDate',             m.dicom.studyDate],
-            ['AcquisitionTime',       m.dicom.acquisitionTime],
             ['Manufacturer',          m.dicom.manufacturer],
             ['ManufacturerModelName', m.dicom.manufacturerModelName],
             ['KVP',                   m.dicom.kvp],
@@ -829,6 +834,31 @@ ${sliceSections}
        Reimportación para auditoría / segundo lector
        ════════════════════════════════════════════════════════ */
 
+    _validMeasurement(m) {
+        const pt = p => Number.isFinite(p?.x) && Number.isFinite(p?.y);
+        const line = l => pt(l?.p1) && pt(l?.p2);
+        const num = Number.isFinite;
+        if (m?.stats && Object.values(m.stats).some(v => v != null && !num(v))) return false;
+        if (m?.type === 'midline' && m.source && !['manual','auto','auto-adjusted'].includes(m.source)) return false;
+        switch (m?.type) {
+            case 'distance': return line(m) && num(m.distanceMm) && m.distanceMm >= 0;
+            case 'abc_axis': return line(m) && num(m.distanceMm) && ['A','B'].includes(m.axis);
+            case 'midline': return pt(m.anterior) && pt(m.posterior);
+            case 'septum': return pt(m.pos) && num(m.shiftMm);
+            case 'angle': return line(m) && pt(m.vertex) && num(m.angleDeg);
+            case 'cobb': return line(m.line1) && line(m.line2) && num(m.angleDeg);
+            case 'ellipse': return [m.cx,m.cy,m.rx,m.ry].every(num) && m.rx > 0 && m.ry > 0;
+            case 'rectangle': return [m.x1,m.y1,m.x2,m.y2].every(num);
+            case 'freehand':
+            case 'nwu_roi': return Array.isArray(m.points) && m.points.length >= 3 && m.points.every(pt);
+            case 'aspects_probe': return pt(m.seed) && Array.isArray(m.points) && m.points.every(pt) &&
+                Array.isArray(m.mirrorPoints) && m.mirrorPoints.every(pt);
+            case 'arrow': return pt(m.tail) && pt(m.head);
+            case 'text': return pt(m.pos) && typeof m.text === 'string';
+            default: return false;
+        }
+    },
+
     async importResearchJSON(file) {
         let doc;
         try {
@@ -852,49 +882,49 @@ ${sliceSections}
             return;
         }
 
-        // Validar que es el MISMO estudio: el hash se deriva del
-        // StudyInstanceUID, así que coincide sin exponer el UID.
-        const currentHash = ResearchMode.getStudyHash();
-        const docHash     = doc.meta?.studyHash;
-        if (currentHash && docHash && currentHash !== docHash) {
-            const ok = confirm(
-                `ATENCIÓN: el archivo pertenece a otro estudio.\n\n` +
-                `Archivo:  ${docHash}\n` +
-                `Abierto:  ${currentHash}\n\n` +
-                `Superponer estas ROI sobre un estudio distinto produce mediciones ` +
-                `sin sentido. ¿Continuar de todos modos?`
-            );
-            if (!ok) { UI.showToast('Importación cancelada', 'info'); return; }
-        }
-
-        // Reanclar por SOPInstanceUID cuando sea posible: el índice de corte
-        // depende del orden de carga, el UID no.
-        const bySop = new Map();
-        frames.forEach((f, i) => { if (f.sopInstanceUID) bySop.set(f.sopInstanceUID, i); });
-
-        let imported = 0, remapped = 0, skipped = 0;
+        // Validación completa antes de modificar el almacén. Los JSON v2
+        // solo se admiten con SOP exacto. Nunca inferirlo por el índice.
+        const hash = ResearchMode.getStudyHash();
+        const reject = () => UI.showToast('Importación cancelada. No se pudo verificar cada imagen y medición. Se conserva la lectura actual.', 'warning', 8000);
+        const planes = doc.planos ?? [];
+        if (!Array.isArray(planes) || (planes.length && (
+            doc.formatVersion !== 3 || !MprVolume.isReady() || !Array.isArray(doc.seriesKeys) ||
+            doc.seriesKeys.length !== frames.length || frames.some((f,i) => f.imageKey !== doc.seriesKeys[i]) ||
+            planes.some(m => !this._validMeasurement(m) || !['angle','distance'].includes(m.type) ||
+                !['coronal','sagital'].includes(m.plano) || !Number.isInteger(m.indice) ||
+                m.indice < 0 || m.indice >= (m.plano === 'coronal' ? frames[0].rows : frames[0].cols))
+        ))) return reject();
+        if (!hash || doc.meta?.studyHash !== hash || ![2, 3].includes(doc.formatVersion) ||
+            !Array.isArray(doc.notes ?? []) || !(doc.measurements.length + planes.length)) return reject();
+        const key = doc.formatVersion === 3 ? 'imageKey' : 'sopInstanceUID';
+        const positions = new Map(frames.map((f,i) => [f[key], i]));
+        if (positions.size !== frames.length || frames.some(f => !f[key] || !f.pixelSpacing)) return reject();
+        const all = [...doc.measurements, ...(doc.notes ?? [])];
+        if (all.some(m => !m || !positions.has(m[key])) ||
+            doc.measurements.some(m => !this._validMeasurement(m)) ||
+            doc.notes?.some(n => typeof n.text !== 'string')) return reject();
+        if ((MeasurementStore.getAll().length || MeasurementStore.getAllNotes().length ||
+            MeasurementStore.getTodasDePlano().length) &&
+            !confirm('¿Reemplazar todas las mediciones y notas actuales por la lectura importada?')) return;
         MeasurementStore.clearAll();
-
+        let remapped = 0;
         for (const m of doc.measurements) {
-            let idx = m.sliceIndex;
-            if (m.sopInstanceUID && bySop.has(m.sopInstanceUID)) {
-                const mapped = bySop.get(m.sopInstanceUID);
-                if (mapped !== idx) remapped++;
-                idx = mapped;
-            }
-            if (idx == null || idx < 0 || idx >= frames.length) { skipped++; continue; }
-
-            const { id, sliceIndex, selected, ...rest } = m;
-            MeasurementStore.add(idx, { ...rest, selected: false, importedFrom: file.name });
-            imported++;
+            const idx = positions.get(m[key]);
+            if (idx !== m.sliceIndex) remapped++;
+            const {id, sliceIndex, selected, sopInstanceUID, imageKey, importedFrom, ...data} = m;
+            MeasurementStore.add(idx, data);
         }
-
-        // Notas clínicas, si venían
-        for (const n of (doc.notes || [])) {
-            if (n.sliceIndex >= 0 && n.sliceIndex < frames.length) {
-                MeasurementStore.setNote(n.sliceIndex, n.text);
-            }
+        for (const n of doc.notes ?? []) MeasurementStore.setNote(positions.get(n[key]), n.text);
+        for (const m of planes) {
+            const d = MprVolume.getDims();
+            MeasurementStore.addEnPlano(m.plano, m.indice, {
+                type: m.type, p1: m.p1, p2: m.p2, vertex: m.vertex,
+                distanceMm: m.distanceMm, angleDeg: m.angleDeg,
+                espaciadoPlano: [d.spacingZ, m.plano === 'coronal' ? d.spacingX : d.spacingY],
+                avisosEspaciado: [...d.spacingZWarnings],
+            });
         }
+        const imported = doc.measurements.length + planes.length;
 
         // Restaurar el umbral del archivo: medir con otro umbral daría otras cifras
         if (doc.meta?.threshold) {
@@ -909,9 +939,8 @@ ${sliceSections}
         if (typeof ResearchPanel !== 'undefined') ResearchPanel.refresh();
 
         const bits = [`${imported} medición(es) superpuesta(s)`];
-        if (remapped) bits.push(`${remapped} reancladas por SOPInstanceUID`);
-        if (skipped)  bits.push(`${skipped} descartadas (corte inexistente)`);
-        UI.showToast(bits.join(' · '), skipped ? 'warning' : 'success', 6000);
+        if (remapped) bits.push(`${remapped} reancladas por identidad de imagen`);
+        UI.showToast(bits.join(' · '), 'success', 6000);
 
         // Dejar claro de quién son las mediciones que se están viendo
         if (doc.meta?.readerId || doc.meta?.measuredAtLocal) {

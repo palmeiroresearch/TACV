@@ -378,7 +378,10 @@ const ResearchCore = {
      */
     sliceNormal(imageOrientation) {
         const iop = imageOrientation;
-        if (!iop || iop.length < 6) return { normal: [0, 0, 1], assumed: true };
+        if (!iop || iop.length !== 6 || !iop.every(Number.isFinite) ||
+            Math.abs(Math.hypot(...iop.slice(0, 3)) - 1) > 0.001 ||
+            Math.abs(Math.hypot(...iop.slice(3)) - 1) > 0.001 ||
+            Math.abs(iop[0]*iop[3] + iop[1]*iop[4] + iop[2]*iop[5]) > 0.001) return { normal: [0, 0, 1], assumed: true };
         const n = this._cross(iop.slice(0, 3), iop.slice(3, 6));
         const len = Math.hypot(n[0], n[1], n[2]);
         if (!len) return { normal: [0, 0, 1], assumed: true };
@@ -429,6 +432,8 @@ const ResearchCore = {
         });
 
         if (missingPos) {
+            // No mezclar dos sistemas de referencia en una misma resta.
+            for (const p of projected) p.pos = frames[p.index].sliceLocation ?? null;
             source = 'SliceLocation';
             warnings.push('Falta ImagePositionPatient en algún corte: se usa SliceLocation.');
         }
@@ -469,11 +474,13 @@ const ResearchCore = {
 
         // Solapamiento: el espaciado entre centros es menor que el grosor del haz
         const thickness = frames[idxs[0]].sliceThickness ?? null;
-        const overlap = thickness != null && min < thickness - 0.01;
+        // Evitar inferir sobreestimación por diferencias submilimétricas.
+        // La proyección ya incorpora la inclinación del plano de adquisición.
+        const overlap = thickness != null && min < thickness - 0.05;
         if (overlap) {
             warnings.push(
                 `Cortes solapados: espaciado mínimo ${min.toFixed(2)} mm < SliceThickness ` +
-                `${thickness} mm. El volumen por planimetría se sobreestima.`
+                `${thickness} mm. Revisar el espaciado utilizado en la planimetría.`
             );
         }
 
@@ -513,6 +520,8 @@ const ResearchCore = {
         const { normal } = this.sliceNormal(frames[indices[0]]?.imageOrientation);
         const posOf = (i) => {
             const f = frames[i];
+            if (sp.source === 'sliceThickness') return null;
+            if (sp.source === 'SliceLocation') return f?.sliceLocation ?? null;
             const ip = f?.imagePosition;
             if (ip && ip.length >= 3) {
                 return ip[0] * normal[0] + ip[1] * normal[1] + ip[2] * normal[2];
@@ -525,7 +534,10 @@ const ResearchCore = {
             .filter(nd => nd.pos != null)
             .sort((a, b) => a.pos - b.pos);
 
-        const fallbackGap = sp.mean ?? frames[indices[0]]?.sliceThickness ?? 1;
+        // No inventar un milímetro ni integrar solo parte de la lesión.
+        if (nodes.length && nodes.length !== indices.length) return null;
+        if (nodes.length > 1 && !(sp.min > 0)) return null;
+        const fallbackGap = sp.mean ?? frames[indices[0]]?.sliceThickness;
 
         let mm3 = 0;
         const perSlice = [];
@@ -533,7 +545,8 @@ const ResearchCore = {
         if (nodes.length === 0) {
             // Sin posiciones: usar SliceThickness para cada corte
             for (const i of indices) {
-                const gap  = frames[i]?.sliceThickness ?? 1;
+                const gap = frames[i]?.sliceThickness;
+                if (!(gap > 0)) return null;
                 const area = bySlice.get(i);
                 mm3 += area * gap;
                 perSlice.push({ sliceIndex: i, areaMm2: area, gapMm: gap, volumeMm3: area * gap });
@@ -541,6 +554,7 @@ const ResearchCore = {
             warnings.push('Sin posiciones de corte: se usa SliceThickness por corte.');
         } else if (nodes.length === 1) {
             const gap = frames[nodes[0].index]?.sliceThickness ?? fallbackGap;
+            if (!(gap > 0)) return null;
             mm3 = nodes[0].area * gap;
             perSlice.push({ sliceIndex: nodes[0].index, areaMm2: nodes[0].area,
                             gapMm: gap, volumeMm3: mm3 });
@@ -602,7 +616,7 @@ const ResearchCore = {
         if (!sliceIndices?.length) return { cMm: null, warnings: ['Sin cortes con lesión.'] };
         const sp = this.sliceSpacing(frames, sliceIndices);
         const gap = sp.mean ?? frames[sliceIndices[0]]?.sliceThickness ?? null;
-        if (gap == null) return { cMm: null, warnings: ['No se pudo determinar el espaciado.'] };
+        if (!(gap > 0)) return { cMm: null, warnings: ['No se pudo determinar el espaciado.'] };
         return {
             cMm: sliceIndices.length * gap,
             spacingMm: gap,

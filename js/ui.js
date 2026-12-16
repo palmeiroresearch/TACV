@@ -545,22 +545,23 @@ const UI = {
 
         const planes   = ['axial', 'coronal', 'sagital'];
         const series   = SeriesPanel.getSeries();
-        const midIdx   = Math.floor(series.length / 2);
-        const refFrame = series[midIdx] || series[0];
+        const index    = SeriesPanel.getActiveIndex();
+        const refFrame = series[index] || series[0];
 
         // Capturar estado del viewport axial antes de destruirlo
         const refState = { ...ViewportLayout._viewports[0]?.state };
 
         ViewportLayout._viewports.forEach((vp, i) => {
             vp.destroy();
+            cells[i].replaceChildren();
             const mprVp = new MprViewport(cells[i], i, planes[i]);
             // Compartir estado W/L/zoom del viewport axial
             mprVp.state.windowWidth  = refState.windowWidth;
             mprVp.state.windowCenter = refState.windowCenter;
             mprVp.state.colorMapId   = refState.colorMapId || 'grayscale';
-            // El axial carga el frame del medio de la serie
+            // Conservar el mismo corte al pasar a MPR
             if (planes[i] === 'axial' && refFrame) {
-                mprVp.loadFrame(refFrame, midIdx, series.length);
+                mprVp.loadFrame(refFrame, index, series.length);
             }
             ViewportLayout._viewports[i] = mprVp;
         });
@@ -742,7 +743,7 @@ const UI = {
         document.getElementById('btnInvert')?.classList.toggle('on', !!s.invert);
         document.getElementById('btnSuperRes')?.classList.toggle('on', !!s.isSuperResEnabled);
         document.getElementById('btnAbMode')?.classList.toggle('on', !!s.abMode);
-        document.getElementById('btnAnonymize')?.classList.toggle('on', !!s.isAnonymized);
+        document.getElementById('btnAnonymize')?.classList.toggle('on', !!s.anonymized);
         document.getElementById('btnFlipH')?.classList.toggle('on', !!s.flipH);
         document.getElementById('btnFlipV')?.classList.toggle('on', !!s.flipV);
         document.querySelectorAll('.tool-btn[data-map]').forEach(btn => {

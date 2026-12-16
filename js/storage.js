@@ -177,9 +177,9 @@ const Storage = {
                     // pixelData puede llegar como ArrayBuffer si IDB lo convirtió
                     const frames = data.map(f => ({
                         ...f,
-                        pixelData: f.pixelData instanceof Int16Array
+                        pixelData: f.pixelData instanceof Int16Array || f.pixelData instanceof Uint16Array
                             ? f.pixelData
-                            : new Int16Array(f.pixelData),
+                            : new (f.pixelRepresentation === 0 ? Uint16Array : Int16Array)(f.pixelData),
                     }));
                     resolve(frames);
                 };

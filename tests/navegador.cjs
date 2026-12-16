@@ -289,6 +289,107 @@ const RUIDO = ['favicon', 'sw.js', 'ServiceWorker', 'fallo de prueba'];
         })()`);
         cumple('y la tira se reconstruye despues del fallo', tras === '7', tras);
 
+        // Dos pacientes sintéticos y dos series del mismo estudio.
+        const identidad = JSON.parse(await cli.ev(`(async () => {
+            const make = (patient, series, reverse = false) => window.__falsos(3).map((f,i) => ({
+                ...f, patientID: 'PRUEBA-' + patient, patientName: 'PRUEBA-' + patient,
+                studyDesc: 'CAMPO-PRIVADO', studyInstanceUID: '2.25.' + patient,
+                seriesInstanceUID: '2.25.4.' + series, sopInstanceUID: '2.25.5.' + series + '.' + i,
+                imageKey: series + '-' + i, pixelSpacing: [0.9,0.9], sliceThickness: 5,
+                imageOrientation: reverse ? [-1,0,0,0,-1,0] : [1,0,0,0,1,0],
+                imagePosition: [0,0,[0,10,5][i]], allTags: {}
+            }));
+            const r = {};
+            const tick = () => new Promise(resolve => setTimeout(resolve, 60));
+            const click = layout => document.querySelector('.layout-btn[data-layout="'+layout+'"]').click();
+            click('2x1');
+            const [a,b] = ViewportLayout.getAll();
+            function markers() {
+                const ctx = a.overlayCtx, orig = ctx.fillText, text = [];
+                ctx.fillText = t => text.push(t);
+                try { OverlayRenderer.drawOrientationMarkers(a); }
+                finally { ctx.fillText = orig; }
+                return text.join('');
+            }
+            activateFrames(make(1,1));
+            await tick();
+            r.normal = markers();
+            a.flipH();
+            r.mirror = markers();
+            a.flipH();
+            a.rotateCW();
+            r.rotated = markers();
+            a.rotateCCW();
+            SeriesPanel.jumpTo(2);
+            r.slice = MetadataPanel._currentFrame === a.state.frame && a.state.frame.instanceNumber === 2;
+            SeriesPanel.jumpTo(0);
+            ToolState.setActiveViewport(b);
+            activateFrames(make(2,2));
+            await tick();
+            ToolState.setTool(TOOL_IDS.DISTANCE);
+            for (const [type,x] of [['mousedown',0.35],['mousemove',0.65],['mouseup',0.65]]) {
+                const box = a.glCanvas.getBoundingClientRect();
+                a.glCanvas.dispatchEvent(new MouseEvent(type, {bubbles:true, button:0,
+                    clientX:box.left + x*box.width, clientY:box.top + box.height/2}));
+            }
+            await tick();
+            r.panels = a.medicionesAqui().length === 1 && !b.medicionesAqui().length &&
+                MetadataPanel._currentFrame === a.state.frame && SeriesPanel.getSeries()[0] === a.state.frame;
+            MeasurementStore.setNote(0,'NOTA-PRIVADA');
+            MeasurementStore.addEnPlano('coronal', 1, {type:'distance',p1:{x:1,y:1},p2:{x:5,y:1},distanceMm:3.6});
+            a.toggleAnonymize();
+            const doc = Export.buildResearchDocument();
+            r.mask = !/PRUEBA-|CAMPO-PRIVADO|NOTA-PRIVADA|2\.25\.5\./.test(JSON.stringify(doc)) &&
+                !document.getElementById('patientInfo').innerText.includes('PRUEBA-') &&
+                !document.getElementById('statusStudy').innerText && b.state.anonymized;
+            a.toggleAnonymize();
+            const read = obj => Export.importResearchJSON(new File([JSON.stringify(obj)], 'prueba.json'));
+            MeasurementStore.clearAll();
+            await read(doc);
+            r.roundTrip = doc.measurements[0]?.imageKey === '1-0' &&
+                a.medicionesAqui().length === 1 && MeasurementStore.getDePlano('coronal',1).length === 1;
+            activateFrames(make(1,1).slice(1));
+            r.partial = !a.medicionesAqui().length && !MeasurementStore.getNote(0) &&
+                !MeasurementStore.getTodasDePlano().length;
+            activateFrames(make(1,3,true));
+            await tick();
+            r.reverse = markers();
+            MeasurementStore.setNote(0,'CONSERVAR');
+            const confirm = window.confirm;
+            let prompts = 0;
+            window.confirm = () => { prompts++; return true; };
+            try { await read({...doc, planos:[]}); }
+            finally { window.confirm = confirm; }
+            r.block = prompts === 0 && MeasurementStore.getNote(0)?.text === 'CONSERVAR' &&
+                !MeasurementStore.getAll().length;
+            const invalid = make(3,4); invalid[1].seriesInstanceUID = '';
+            r.invalid = activateFrames(invalid) === -1 && SeriesPanel.getSeries()[0].patientID === 'PRUEBA-1';
+            closeAll();
+            click('2x2');
+            const main = ViewportLayout.getActive();
+            r.close = main.state.frame === MetadataPanel._currentFrame && main.hasCurrentImage();
+            if (SoporteGL.mpr()) {
+                SeriesPanel.jumpTo(0);
+                const previous = main.state.frame;
+                click('mpr');
+                const axial = ViewportLayout.getActive();
+                const p = axial.canvasToImage(axial.glCanvas.offsetWidth / 2, axial.glCanvas.offsetHeight / 2);
+                r.mpr = axial.state.frame === previous && MetadataPanel._currentFrame === previous &&
+                    p.x === previous.cols / 2 && p.y === previous.rows / 2;
+            }
+            return JSON.stringify(r);
+        })()`) || '{}');
+        cumple('los marcadores siguen la orientación DICOM', identidad.normal === 'APRL' && identidad.reverse === 'PALR', identidad);
+        cumple('los marcadores siguen la inversión y el giro', identidad.mirror === 'APLR' &&
+            identidad.rotated === 'RLPA', identidad);
+        if (identidad.mpr !== undefined) cumple('el MPR conserva el corte y el centro axial', identidad.mpr, identidad);
+        for (const [key, label] of Object.entries({
+            slice: 'el panel sigue al corte en orden físico', panels: 'medición aislada en 2x1',
+            mask: 'datos ocultos y JSON sin notas ni UID original', roundTrip: 'reimportación axial y coronal',
+            partial: 'recarga parcial sin reasignación', block: 'importación incompatible conserva el original',
+            invalid: 'identidad incompleta no sustituye el caso', close: 'cierre y cambio a 2x2 mantienen el contexto',
+        })) cumple(label, identidad[key] === true, identidad);
+
         /* ── La app instalada arranca en /index.html ────────── */
         /* El fallo del iPad tras la migracion a Cloudflare: el service
            worker precacheaba `/index.html` siguiendo el 308 a `/`, guardaba
