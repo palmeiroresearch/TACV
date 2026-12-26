@@ -1,0 +1,90 @@
+{
+  "test": {
+    "infarto_visible": {
+      "dice_global": 0.64812,
+      "dice_medio_positivos": 0.45269,
+      "cobertura": 0.71668,
+      "precision": 0.59152,
+      "series": 52,
+      "positivas": 52,
+      "con_interseccion": 52,
+      "negativas_alertadas": 0,
+      "cortes": 1506,
+      "cortes_positivos": 553,
+      "cortes_localizados": 407,
+      "cortes_negativos_alertados": 199
+    },
+    "agudo": {
+      "dice_global": 0.57873,
+      "dice_medio_positivos": 0.38344,
+      "cobertura": 0.65965,
+      "precision": 0.51549,
+      "series": 52,
+      "positivas": 51,
+      "con_interseccion": 47,
+      "negativas_alertadas": 1,
+      "cortes": 1506,
+      "cortes_positivos": 470,
+      "cortes_localizados": 309,
+      "cortes_negativos_alertados": 167
+    },
+    "remoto": {
+      "dice_global": 0.11725,
+      "dice_medio_positivos": 0.0646,
+      "cobertura": 0.06977,
+      "precision": 0.36692,
+      "series": 52,
+      "positivas": 27,
+      "con_interseccion": 12,
+      "negativas_alertadas": 12,
+      "cortes": 1506,
+      "cortes_positivos": 145,
+      "cortes_localizados": 39,
+      "cortes_negativos_alertados": 78
+    }
+  },
+  "audit": {
+    "infarto_visible": {
+      "dice_global": 0.58647,
+      "dice_medio_positivos": 0.35767,
+      "cobertura": 0.66731,
+      "precision": 0.52309,
+      "series": 9,
+      "positivas": 9,
+      "con_interseccion": 8,
+      "negativas_alertadas": 0,
+      "cortes": 170,
+      "cortes_positivos": 69,
+      "cortes_localizados": 37,
+      "cortes_negativos_alertados": 23
+    },
+    "agudo": {
+      "dice_global": 0.59632,
+      "dice_medio_positivos": 0.3463,
+      "cobertura": 0.64847,
+      "precision": 0.55194,
+      "series": 9,
+      "positivas": 9,
+      "con_interseccion": 7,
+      "negativas_alertadas": 0,
+      "cortes": 170,
+      "cortes_positivos": 65,
+      "cortes_localizados": 33,
+      "cortes_negativos_alertados": 16
+    },
+    "remoto": {
+      "dice_global": 0.0,
+      "dice_medio_positivos": null,
+      "cobertura": null,
+      "precision": 0.0,
+      "series": 9,
+      "positivas": 0,
+      "con_interseccion": 0,
+      "negativas_alertadas": 4,
+      "cortes": 170,
+      "cortes_positivos": 0,
+      "cortes_localizados": 0,
+      "cortes_negativos_alertados": 6
+    }
+  }
+}

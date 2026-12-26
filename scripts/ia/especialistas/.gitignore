@@ -1,0 +1,11 @@
+__pycache__/
+*.npz
+*.pt
+*.pth
+*.nii*
+*.zip
+*.whl
+.venv/
+prepared/
+ischemia/
+pesos/

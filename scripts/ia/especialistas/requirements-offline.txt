@@ -1,0 +1,4 @@
+numpy==2.3.5
+SimpleITK==2.5.3
+packaging==26.3
+openvino==2025.4.1

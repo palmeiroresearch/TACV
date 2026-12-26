@@ -1,0 +1,106 @@
+{
+  "test": {
+    "ventriculos": {
+      "dice_global": 0.87884,
+      "dice_medio_positivos": 0.85147,
+      "cobertura": 0.86735,
+      "precision": 0.89064,
+      "series": 39,
+      "positivas": 39,
+      "con_interseccion": 39,
+      "negativas_alertadas": 0,
+      "cortes": 1182,
+      "cortes_positivos": 463,
+      "cortes_localizados": 454,
+      "cortes_negativos_alertados": 56
+    },
+    "linea_media": {
+      "dice_global": 0.80351,
+      "dice_medio_positivos": 0.79576,
+      "cobertura": 0.82487,
+      "precision": 0.78322,
+      "series": 39,
+      "positivas": 39,
+      "con_interseccion": 39,
+      "negativas_alertadas": 0,
+      "cortes": 1182,
+      "cortes_positivos": 633,
+      "cortes_localizados": 610,
+      "cortes_negativos_alertados": 35
+    },
+    "sangre": {
+      "dice_global": 0.69481,
+      "dice_medio_positivos": 0.57674,
+      "cobertura": 0.63473,
+      "precision": 0.76744,
+      "series": 39,
+      "positivas": 39,
+      "con_interseccion": 37,
+      "negativas_alertadas": 0,
+      "cortes": 1182,
+      "cortes_positivos": 523,
+      "cortes_localizados": 366,
+      "cortes_negativos_alertados": 44
+    },
+    "desviacion": {
+      "tp": 5,
+      "fp": 8,
+      "tn": 19,
+      "fn": 7,
+      "omit_positive": 0,
+      "omit_negative": 0
+    }
+  },
+  "audit": {
+    "ventriculos": {
+      "dice_global": 0.89951,
+      "dice_medio_positivos": 0.89951,
+      "cobertura": 0.91934,
+      "precision": 0.88052,
+      "series": 1,
+      "positivas": 1,
+      "con_interseccion": 1,
+      "negativas_alertadas": 0,
+      "cortes": 32,
+      "cortes_positivos": 14,
+      "cortes_localizados": 13,
+      "cortes_negativos_alertados": 0
+    },
+    "linea_media": {
+      "dice_global": 0.64277,
+      "dice_medio_positivos": 0.64277,
+      "cobertura": 0.79963,
+      "precision": 0.53735,
+      "series": 1,
+      "positivas": 1,
+      "con_interseccion": 1,
+      "negativas_alertadas": 0,
+      "cortes": 32,
+      "cortes_positivos": 15,
+      "cortes_localizados": 15,
+      "cortes_negativos_alertados": 1
+    },
+    "sangre": {
+      "dice_global": 0.47568,
+      "dice_medio_positivos": 0.47568,
+      "cobertura": 0.32704,
+      "precision": 0.87196,
+      "series": 1,
+      "positivas": 1,
+      "con_interseccion": 1,
+      "negativas_alertadas": 0,
+      "cortes": 32,
+      "cortes_positivos": 21,
+      "cortes_localizados": 16,
+      "cortes_negativos_alertados": 0
+    },
+    "desviacion": {
+      "tp": 0,
+      "fp": 0,
+      "tn": 1,
+      "fn": 0,
+      "omit_positive": 0,
+      "omit_negative": 0
+    }
+  }
+}
