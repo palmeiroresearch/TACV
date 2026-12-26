@@ -1,0 +1,7 @@
+__pycache__/
+*.nii
+*.nii.gz
+*.npz
+*.torch_model
+.venv/
+win/
