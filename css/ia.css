@@ -1,0 +1,59 @@
+#btnIA,.ia-welcome { color:var(--brand-accent); border:1px solid #397864; }
+.ia-welcome { border-radius:8px; background:#0e2623; font-weight:600; padding:10px 16px; margin:0 0 18px; }
+.ia-welcome span { margin-left:8px; font-size:11px; color:#b6c9c4; font-weight:400; }
+#welcomeScreen { overflow:auto; }
+#welcomeScreen .welcome-inner { margin:auto; }
+#iaDialog {
+    --mint:#77dbb1; --edge:#314152;
+    position:fixed; inset:0; margin:auto; width:min(510px,96vw); max-width:96vw;
+    max-height:94vh; max-height:94dvh; overflow:auto; overscroll-behavior:contain;
+    padding:22px; border-radius:15px; border:1px solid var(--edge);
+    background:#101a28; color:#edf3fa; font-size:14px; line-height:1.5;
+    box-shadow:0 20px 80px #0008; user-select:text; color-scheme:dark;
+}
+#iaDialog[open] { display:block; }
+#iaDialog::backdrop { background:#020712cc; }
+#iaDialog [hidden] { display:none!important; }
+#iaDialog.ia-ready { width:min(960px,96vw); }
+#iaDialog header,.ia-actions,.ia-controls,#iaProgress { display:flex; gap:10px; align-items:center; }
+#iaDialog header { justify-content:space-between; }
+.ia-tag { color:var(--mint); font-size:11px; font-weight:700; letter-spacing:.13em; }
+#iaDialog h2 { font-size:22px; }
+#iaDialog h3 { font-size:16px; }
+#iaDialog p { font-size:13px; color:#bac9d8; margin:8px 0 14px; }
+#iaDialog .ia-warning { color:#ffcf94; background:#31271e; padding:10px 12px; border-radius:8px; }
+#iaDialog button,#iaDialog select {
+    font:inherit; color:inherit; background:#1a293a; border:1px solid var(--edge); padding:9px 12px;
+    border-radius:7px; min-height:39px; cursor:pointer;
+}
+#iaDialog button:hover:not(:disabled) { border-color:var(--mint); }
+#iaDialog button:disabled { opacity:.5; cursor:default; }
+#iaDialog .ia-primary { background:var(--mint); border-color:transparent; color:#09291e; font-weight:700; }
+#iaDialog #iaClose { font-size:24px; line-height:1; background:none; }
+#iaDialog .ia-actions { flex-wrap:wrap; }
+#iaDialog #iaStatus { color:var(--mint); overflow-wrap:anywhere; }
+#iaDialog #iaStatus.error { color:#ffaf98; }
+#iaDialog details { border-top:1px solid var(--edge); margin-top:15px; padding-top:12px; color:#c5d0de; font-size:13px; }
+#iaDialog summary { cursor:pointer; }
+#iaDialog a { color:var(--mint); }
+#iaDialog #iaReading { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(225px,1fr); gap:20px; }
+.ia-scan { display:grid; place-items:center; background:#000; border-radius:9px; }
+#iaCanvas { display:block; width:min(100%,57vh); aspect-ratio:1; }
+#iaDialog .ia-controls { padding-top:10px; font-variant-numeric:tabular-nums; }
+#iaDialog .ia-controls button { padding:3px 14px; font-size:20px; }
+#iaDialog input,#iaDialog progress { accent-color:var(--mint); }
+#iaDialog input[type=range],#iaMeter { flex:1; min-width:32px; width:0; }
+#iaCase,#iaRun { display:block; width:100%; margin:10px 0; }
+#iaDialog label { display:flex; align-items:center; gap:7px; margin-top:15px; cursor:pointer; }
+#iaDialog label::after { content:''; width:26px; border-top:3px solid #ffb34d; margin-left:auto; }
+#iaDialog label:last-of-type::after { border-color:#26ffe3; }
+.ia-links { display:flex; gap:5px; flex-wrap:wrap; margin:6px 0; }
+#iaDialog .ia-links button { padding:4px; min-width:34px; min-height:32px; }
+#iaDialog .ia-links button.on { border-color:var(--mint); color:var(--mint); }
+#iaProgress { margin-top:12px; }
+@media(max-width:690px) {
+    #iaDialog { padding:14px; }
+    #iaDialog #iaReading { grid-template-columns:1fr; gap:12px; }
+    #iaCanvas { width:min(100%,39vh); }
+    #iaDialog .ia-actions button { flex:auto; }
+}

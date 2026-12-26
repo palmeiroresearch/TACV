@@ -8,10 +8,10 @@ const path = require('node:path');
 const origin = 'https://tacv.invalid';
 const mime = {
     '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript',
-    '.woff2': 'font/woff2', '.png': 'image/png', '.dcm': 'application/dicom',
+    '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.png': 'image/png', '.dcm': 'application/dicom',
 };
 const csp = [
-    "default-src 'none'", "script-src 'self'", "worker-src 'self'",
+    "default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "worker-src 'self'",
     "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",
     "font-src 'self'", "connect-src 'self'", "base-uri 'none'",
     "form-action 'none'", "frame-ancestors 'none'",

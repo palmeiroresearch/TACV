@@ -102,6 +102,8 @@ async function build() {
     copyFile('js/dicom.worker.js',           'js/dicom.worker.js');
     copyFile('js/tv-worker.js',              'js/tv-worker.js');
     copyFile('js/detect-worker.js',          'js/detect-worker.js');
+    for (const file of ['js/ia-worker.js','js/ia-engine.js','js/ia-unet.wasm',
+        'models/ct-ich-02.tacvia','models/LICENSE.txt','models/README.txt']) copyFile(file,file);
     // detect-worker.js hace importScripts de estos dos:
     copyFile('js/research-core.js',          'js/research-core.js');
     copyFile('js/detect-core.js',            'js/detect-core.js');
@@ -127,7 +129,21 @@ async function build() {
         copyFile(`icons/${ic}`, `icons/${ic}`);
     }
     copyFile('manifest.json',                'manifest.json');
-    copyFile('sw.js',                        'sw.js');
+    // dist/ se sirve por separado. El precache debe corresponder al bundle
+    // y a las dependencias independientes de los workers, sin los modelos.
+    const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+    const precache = /const ASSETS = \[[\s\S]*?\];/;
+    if (!precache.test(sw)) fail('no se encontró la lista de recursos en sw.js');
+    const bundled = new Set([...JS_FILES, ...CSS_FILES]);
+    const standalone = new Set(['lib/dicom-parser.min.js','lib/pako.min.js',
+        'js/dicom-parser-bridge.js','js/research-core.js','js/detect-core.js']);
+    const assets = ['./app.min.js','./app.min.css','./fonts/inter-latin.woff2','./fonts/inter-latin-ext.woff2'];
+    for (const [,file] of sw.match(precache)[0].matchAll(/'\.\/([^']*)'/g)) {
+        if (bundled.has(file) && !standalone.has(file)) continue;
+        if (!fs.existsSync(path.join(DIST,file)) && file !== 'index.html') fail('falta en dist/ '+file);
+        assets.push('./'+file);
+    }
+    fs.writeFileSync(path.join(DIST, 'sw.js'),sw.replace(precache,'const ASSETS = '+JSON.stringify(assets)+';'));
     console.log('  Assets copiados.');
 
     // ── Generar dist/index.html con referencias al bundle ────────

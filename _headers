@@ -81,3 +81,9 @@
 
 /manifest.json
   Cache-Control: public, max-age=86400
+
+# El paquete se instala a petición del usuario y se conserva en IndexedDB.
+/models/*.tacvia
+  Content-Type: application/octet-stream
+  Content-Disposition: attachment
+  Cache-Control: no-store

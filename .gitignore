@@ -23,3 +23,13 @@ Desktop.ini
 # un .dcm suelto aquí sería una filtración, y en git no se borra solo.
 *.dcm
 casos/
+
+# Los artefactos intermedios del entrenamiento quedan fuera de la web.
+scripts/ia/__pycache__/
+scripts/ia/data/
+scripts/ia/small/
+scripts/ia/*.pt
+scripts/ia/*.f32
+scripts/ia/*.bin
+scripts/ia/*.wasm
+scripts/ia/*.tacvia

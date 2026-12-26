@@ -79,13 +79,23 @@ mismo camino validado que una ROI dibujada a mano.
 
 ---
 
+## Lectura con IA · Laboratorio opcional
+
+Pulsa **Lectura con IA** para descargar el paquete de 4,43 MB o importar
+`ct-ich-02.tacvia` desde el dispositivo. Después podrás analizar los cuatro
+TAC públicos incluidos sin conexión, navegar por los cortes marcados y
+compararlos con las anotaciones de los radiólogos. **Solo para demostración
+técnica.** La red omitió lesiones en la prueba interna y no analiza estudios
+de pacientes abiertos en el visor. Consulta el [informe y las instrucciones](scripts/ia/README.md).
+
 ## Desarrollo
 
 Sin dependencias en tiempo de ejecución. `dicom-parser` y `pako` van en `lib/`
 y la única dependencia de desarrollo es `esbuild`, solo para el bundle.
 
 ```bash
-npm test            # 184 pruebas (node --test), sin navegador
+npm test            # pruebas de Node sin navegador
+npm run test:ia     # integración del laboratorio, configurar CHROME_PATH
 npm run build       # bundle minificado en dist/  (opcional: se despliega sin empaquetar)
 npm run publicar    # comprueba que todo cuadra antes de una versión
 ```
@@ -143,5 +153,5 @@ En uso de prueba en un servicio de urgencias. La parte de investigación está
 implementada y verificada; el análisis automático de asimetría está en estudio
 y desactivado de fábrica.
 
-No hay licencia declarada todavía, lo que significa que se reservan todos los
-derechos. Si querés usarlo o colaborar, abrí un *issue*.
+El código del proyecto no tiene licencia declarada. Los ejemplos de CT-ICH
+se distribuyen bajo [CC BY 4.0](models/LICENSE.txt). Si querés usarlo o colaborar, abrí un *issue*.

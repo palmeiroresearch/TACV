@@ -9,7 +9,7 @@
    - Message: SKIP_WAITING para activar update aprobado por usuario
    ============================================================ */
 
-const CACHE_VERSION = 'v1.10.2';
+const CACHE_VERSION = 'v1.11.0';
 const CACHE_NAME    = `tac-viewer-${CACHE_VERSION}`;
 
 /* ── Modo investigación: congelación de actualizaciones ──────
@@ -67,6 +67,12 @@ const ASSETS = [
     './css/research.css',
     './css/detector.css',
     './css/pacs.css',
+    './css/ia.css',
+    './js/ia-store.js',
+    './js/ia.js',
+    './js/ia-worker.js',
+    './js/ia-engine.js',
+    './js/ia-unet.wasm',
     /* ── JS — en orden de dependencias ── */
     './js/capabilities.js',
     './js/config.js',
@@ -200,6 +206,9 @@ self.addEventListener('fetch', (e) => {
     // Peticiones a otros orígenes (CDN externas, etc.) — pass-through
     const url = new URL(e.request.url);
     if (url.origin !== self.location.origin) return;
+    // El paquete opcional se valida y conserva en IndexedDB. No duplicarlo
+    // en la caché HTTP ni volver a descargarlo al abrir el visor.
+    if (url.pathname.endsWith('.tacvia')) return;
 
     e.respondWith((async () => {
         const cached = await caches.match(e.request);

@@ -17,6 +17,7 @@
     <link rel="stylesheet" href="css/research.css">
     <link rel="stylesheet" href="css/detector.css">
     <link rel="stylesheet" href="css/pacs.css">
+    <link rel="stylesheet" href="css/ia.css">
 </head>
 <body class="dark-mode" data-tool="pointer">
 
@@ -28,6 +29,60 @@
         <p class="drop-sub">Archivos .dcm o carpeta completa</p>
     </div>
 </div>
+
+<dialog id="iaDialog" aria-labelledby="iaHeading">
+    <header>
+        <div><span class="ia-tag">TACV &nbsp; / &nbsp; LABORATORIO</span><h2 id="iaHeading">Lectura con IA</h2></div>
+        <button id="iaClose" aria-label="Cerrar lectura con IA">×</button>
+    </header>
+    <p class="ia-warning">Experimental · Solo ejemplos públicos. No analiza el estudio abierto. No usar para decisiones clínicas.</p>
+    <div id="iaSetup">
+        <h3>Hemorragia intracraneal</h3>
+        <p>U-Net 2.5D · Versión 02 · <span id="iaSize"></span></p>
+        <p id="iaAbout">El paquete incluye la red y cuatro TAC reales con anotaciones. Se guarda en este navegador para usarlo sin conexión. Las imágenes locales permanecen en tu dispositivo.</p>
+        <div class="ia-actions">
+            <button id="iaDownload" class="ia-primary">Descargar modelo</button>
+            <button id="iaImport">Importar archivo local</button>
+            <input type="file" id="iaFile" hidden>
+        </div>
+        <p>En otro dispositivo, usa «Guardar archivo» y elige aquí el archivo .tacvia de esta versión.</p>
+    </div>
+    <div id="iaReading" hidden>
+        <section>
+            <div class="ia-scan"><canvas id="iaCanvas" width="650" height="650" aria-label="Corte axial del ejemplo público"></canvas></div>
+            <div class="ia-controls">
+                <button id="iaPrev" aria-label="Corte anterior">‹</button>
+                <input type="range" id="iaSlice" min="1" step="1" aria-label="Número de corte">
+                <button id="iaNext" aria-label="Corte siguiente">›</button>
+                <output id="iaCounter"></output>
+            </div>
+        </section>
+        <div class="ia-side">
+            <h3>Posible hemorragia</h3>
+            <select id="iaCase" aria-label="Estudio de prueba"></select>
+            <button id="iaRun" class="ia-primary">Analizar serie</button>
+            <label><input type="checkbox" id="iaPred" checked> Marcas de la IA</label>
+            <p id="iaSummary"></p><div class="ia-links" id="iaHits"></div>
+            <label><input type="checkbox" id="iaTruth"> Referencia radiológica</label>
+            <div class="ia-links" id="iaRefs"></div>
+            <p>Puede omitir lesiones y marcar zonas sanas. La ausencia de marcas no descarta hemorragia.</p>
+        </div>
+    </div>
+    <div id="iaProgress" hidden>
+        <progress aria-label="Progreso de la operación" id="iaMeter" max="1" value="0"></progress>
+        <button id="iaCancel">Cancelar</button>
+    </div>
+    <p id="iaStatus" role="status" aria-live="polite"></p>
+    <div id="iaManage" class="ia-actions" hidden>
+        <button id="iaSave">Guardar archivo</button>
+        <button id="iaDelete">Eliminar del dispositivo</button>
+    </div>
+    <details><summary>Limitaciones y origen de los datos</summary>
+        <p id="iaResults"></p>
+        <p>Entrenamiento con 53 pacientes, ajuste con 13 y comparación interna con 16 del mismo centro. Los ejemplos proceden de esa prueba. Sin validación externa. No detecta isquemia ni mide la desviación de línea media.</p>
+        <p>CT-ICH, Al Hilla Teaching Hospital. M. D. Hssayeni, M. S. Croock, A. Al-Ani, H. F. Al-khafaji y Z. A. Yahya. Imágenes de ventana cerebral reducidas y máscaras de referencia originales. <a href="https://github.com/muschellij2/open_ct_sdh/tree/8fa749a5086d46eadc432bc7cb26c42b8c6f1141" target="_blank" rel="noreferrer">Fuente</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a></p>
+    </details>
+</dialog>
 
 <!-- App shell -->
 <div id="appShell">
@@ -271,6 +326,7 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
                 Cerrar
             </button>
+            <button type="button" class="ia-open tool-btn" id="btnIA" title="Lectura con IA · Laboratorio" aria-label="Lectura con IA">IA</button>
             <!-- Abrir archivos -->
             <button class="tool-btn btn-open" id="btnOpenFiles" title="Abrir archivos DICOM">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
@@ -307,6 +363,7 @@
                         Abrir archivos DICOM
                     </button>
                     <p class="welcome-drag">o arrastrá los archivos .dcm aquí</p>
+                    <button class="ia-open ia-welcome" type="button">Lectura con IA <span>Laboratorio</span></button>
                 </div>
                 <div class="welcome-info">
                     <span>Scroll: navegar slices</span>
@@ -835,6 +892,8 @@
 <script defer src="js/export.js"></script>
 <script defer src="js/case-library.js"></script>
 <script defer src="js/loupe.js"></script>
+<script defer src="js/ia-store.js"></script>
+<script defer src="js/ia.js"></script>
 <script defer src="js/ui.js"></script>
 <script defer src="js/app.js"></script>
 </body>

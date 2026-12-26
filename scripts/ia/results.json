@@ -1,0 +1,302 @@
+{
+  "validation": {
+    "threshold": 0.35,
+    "minCells": 24,
+    "patients": 13,
+    "positives": 6,
+    "hitPatients": 6,
+    "falsePatients": 3,
+    "meanDice": 0.3096974348606483,
+    "locationF1": 0.42201834862385323,
+    "utility": 0.5058100230662624,
+    "total": 407,
+    "positive": 55,
+    "located": 23,
+    "falseSlices": 20,
+    "flag": 54,
+    "other": 11,
+    "cases": {
+      "88": {
+        "total": 31,
+        "positive": 6,
+        "located": 5,
+        "falseSlices": 0,
+        "flag": 5,
+        "other": 0,
+        "dice": 0.7142568114378204
+      },
+      "92": {
+        "total": 31,
+        "positive": 11,
+        "located": 1,
+        "falseSlices": 4,
+        "flag": 9,
+        "other": 4,
+        "dice": 0.017804811978230355
+      },
+      "67": {
+        "total": 28,
+        "positive": 5,
+        "located": 1,
+        "falseSlices": 4,
+        "flag": 6,
+        "other": 1,
+        "dice": 0.0005223978059292151
+      },
+      "87": {
+        "total": 32,
+        "positive": 12,
+        "located": 12,
+        "falseSlices": 1,
+        "flag": 13,
+        "other": 0,
+        "dice": 0.7533125405563812
+      },
+      "94": {
+        "total": 34,
+        "positive": 12,
+        "located": 3,
+        "falseSlices": 0,
+        "flag": 4,
+        "other": 1,
+        "dice": 0.3636585138631103
+      },
+      "49": {
+        "total": 33,
+        "positive": 9,
+        "located": 1,
+        "falseSlices": 5,
+        "flag": 11,
+        "other": 5,
+        "dice": 0.008629533522418683
+      },
+      "105": {
+        "total": 30,
+        "positive": 0,
+        "located": 0,
+        "falseSlices": 0,
+        "flag": 0,
+        "other": 0,
+        "dice": null
+      },
+      "111": {
+        "total": 33,
+        "positive": 0,
+        "located": 0,
+        "falseSlices": 2,
+        "flag": 2,
+        "other": 0,
+        "dice": null
+      },
+      "113": {
+        "total": 28,
+        "positive": 0,
+        "located": 0,
+        "falseSlices": 2,
+        "flag": 2,
+        "other": 0,
+        "dice": null
+      },
+      "63": {
+        "total": 36,
+        "positive": 0,
+        "located": 0,
+        "falseSlices": 2,
+        "flag": 2,
+        "other": 0,
+        "dice": null
+      },
+      "60": {
+        "total": 29,
+        "positive": 0,
+        "located": 0,
+        "falseSlices": 0,
+        "flag": 0,
+        "other": 0,
+        "dice": null
+      },
+      "114": {
+        "total": 29,
+        "positive": 0,
+        "located": 0,
+        "falseSlices": 0,
+        "flag": 0,
+        "other": 0,
+        "dice": null
+      },
+      "96": {
+        "total": 33,
+        "positive": 0,
+        "located": 0,
+        "falseSlices": 0,
+        "flag": 0,
+        "other": 0,
+        "dice": null
+      }
+    },
+    "mirror": true
+  },
+  "test": {
+    "threshold": 0.35,
+    "minCells": 24,
+    "patients": 16,
+    "positives": 7,
+    "hitPatients": 4,
+    "falsePatients": 2,
+    "meanDice": 0.2652873780926765,
+    "locationF1": 0.4943820224719101,
+    "utility": 0.47809085838925375,
+    "total": 489,
+    "positive": 59,
+    "located": 22,
+    "falseSlices": 6,
+    "flag": 30,
+    "other": 2,
+    "cases": {
+      "86": {
+        "total": 29,
+        "positive": 7,
+        "located": 0,
+        "falseSlices": 1,
+        "flag": 2,
+        "other": 1,
+        "dice": 0.0
+      },
+      "97": {
+        "total": 31,
+        "positive": 9,
+        "located": 5,
+        "falseSlices": 0,
+        "flag": 5,
+        "other": 0,
+        "dice": 0.5534015365630349
+      },
+      "69": {
+        "total": 34,
+        "positive": 2,
+        "located": 0,
+        "falseSlices": 0,
+        "flag": 0,
+        "other": 0,
+        "dice": 0.0
+      },
+      "91": {
+        "total": 33,
+        "positive": 7,
+        "located": 2,
+        "falseSlices": 0,
+        "flag": 2,
+        "other": 0,
+        "dice": 0.4702299564947172
+      },
+      "71": {
+        "total": 29,
+        "positive": 19,
+        "located": 14,
+        "falseSlices": 0,
+        "flag": 15,
+        "other": 1,
+        "dice": 0.758272746375289
+      },
+      "76": {
+        "total": 29,
+        "positive": 14,
+        "located": 1,
+        "falseSlices": 0,
+        "flag": 1,
+        "other": 0,
+        "dice": 0.0751074072156944
+      },
+      "79": {
+        "total": 26,
+        "positive": 1,
+        "located": 0,
+        "falseSlices": 0,
+        "flag": 0,
+        "other": 0,
+        "dice": 0.0
+      },
+      "100": {
+        "total": 30,
+        "positive": 0,
+        "located": 0,
+        "falseSlices": 0,
+        "flag": 0,
+        "other": 0,
+        "dice": null
+      },
+      "99": {
+        "total": 29,
+        "positive": 0,
+        "located": 0,
+        "falseSlices": 0,
+        "flag": 0,
+        "other": 0,
+        "dice": null
+      },
+      "55": {
+        "total": 32,
+        "positive": 0,
+        "located": 0,
+        "falseSlices": 1,
+        "flag": 1,
+        "other": 0,
+        "dice": null
+      },
+      "56": {
+        "total": 33,
+        "positive": 0,
+        "located": 0,
+        "falseSlices": 0,
+        "flag": 0,
+        "other": 0,
+        "dice": null
+      },
+      "59": {
+        "total": 27,
+        "positive": 0,
+        "located": 0,
+        "falseSlices": 4,
+        "flag": 4,
+        "other": 0,
+        "dice": null
+      },
+      "54": {
+        "total": 28,
+        "positive": 0,
+        "located": 0,
+        "falseSlices": 0,
+        "flag": 0,
+        "other": 0,
+        "dice": null
+      },
+      "95": {
+        "total": 29,
+        "positive": 0,
+        "located": 0,
+        "falseSlices": 0,
+        "flag": 0,
+        "other": 0,
+        "dice": null
+      },
+      "116": {
+        "total": 31,
+        "positive": 0,
+        "located": 0,
+        "falseSlices": 0,
+        "flag": 0,
+        "other": 0,
+        "dice": null
+      },
+      "123": {
+        "total": 39,
+        "positive": 0,
+        "located": 0,
+        "falseSlices": 0,
+        "flag": 0,
+        "other": 0,
+        "dice": null
+      }
+    }
+  }
+}

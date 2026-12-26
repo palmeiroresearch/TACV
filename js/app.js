@@ -441,6 +441,7 @@ function closeAll() {
                         Abrir archivos DICOM
                     </button>
                     <p class="welcome-drag">o arrastrá los archivos .dcm aquí</p>
+                    <button class="ia-open ia-welcome" type="button">Lectura con IA <span>Laboratorio</span></button>
                 </div>
                 <div class="welcome-info">
                     <span>Scroll: navegar slices</span>

@@ -20,6 +20,8 @@
 *.dcm  binary
 *.pdf  binary
 *.zip  binary
+*.wasm binary
+*.tacvia binary
 
 # El bundle minificado no aporta nada en un diff
 dist/* linguist-generated

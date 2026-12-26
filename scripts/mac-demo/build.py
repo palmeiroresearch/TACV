@@ -92,7 +92,7 @@ def viewer(app):
     files = check_output(['git', 'ls-files', 'index.html', 'css', 'js', 'lib', 'icons'],
                          cwd=ROOT, text=True)
     for file in files.splitlines():
-        if Path(file).suffix in {'.js', '.css', '.html', '.png', '.woff2'}:
+        if Path(file).suffix in {'.js', '.css', '.html', '.png', '.woff2', '.wasm'}:
             (web / file).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / file, web / file)
     # Solo cambiamos la copia. Los recursos viajan dentro de la app, sin PWA.
