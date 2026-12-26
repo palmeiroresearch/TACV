@@ -1,0 +1,53 @@
+"""Referencia local de PyTorch para la prueba web. Nunca guardar salidas en el repositorio."""
+from pathlib import Path
+import argparse
+import hashlib
+import json
+import sys
+import numpy as np
+import pydicom
+
+ROOT=Path(__file__).resolve().parents[3]
+sys.path.insert(0,str(ROOT/'scripts/ia/especialistas'))
+from motor import prepare
+from anatomia import stack,predict
+from evaluar import load_model,masks
+from desviacion import classify
+
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument('dicom',type=Path)
+    parser.add_argument('output',type=Path)
+    args=parser.parse_args()
+    if args.output.resolve().is_relative_to(ROOT):
+        raise ValueError('Guardar fuera del repositorio.')
+    series=sorted((pydicom.dcmread(p) for p in args.dicom.glob('*.dcm')),
+                  key=lambda d:float(d.ImagePositionPatient[2]))
+    if not 10<=len(series)<=80 or len({d.SeriesInstanceUID for d in series})!=1:
+        raise ValueError('Se requiere una sola serie compatible.')
+    if not all(np.allclose(d.ImageOrientationPatient,[1,0,0,0,1,0]) and d.Modality=='CT'
+               and not d.get('ContrastBolusAgent') and d.Rows==d.Columns==512 for d in series):
+        raise ValueError('Usar una serie axial LPS sin contraste.')
+    volume=np.stack([d.pixel_array.astype(np.float32)*float(d.RescaleSlope)+float(d.RescaleIntercept)
+                     for d in series])
+    registry=json.loads((ROOT/'scripts/ia/especialistas/registro.json').read_text())
+    out=np.zeros((len(series),192,192),dtype=np.uint8)
+    for name,spec in registry.items():
+        stroke=name=='infarto'
+        source=Path(name+'.pt')
+        if hashlib.sha256(source.read_bytes()).hexdigest()!=spec['sha256']:
+            raise ValueError('Checkpoint no registrado')
+        model,_=load_model(source)
+        scores=predict(model,stack(prepare(volume,stroke))).numpy()
+        binary=masks(scores,spec['thresholds'],stroke)
+        if not stroke:
+            print('Desviación',classify(binary,spec['shift']))
+        for i in range(3):
+            out|=binary[:,i].astype('uint8')<<(3*stroke+i)
+    with args.output.open('xb') as file:
+        file.write(out.tobytes())
+
+
+if __name__=='__main__':
+    main()

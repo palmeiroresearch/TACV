@@ -28,3 +28,4 @@ dist/* linguist-generated
 
 # Las bibliotecas de terceros no cuentan como código del proyecto
 lib/*  linguist-vendored
+*.part binary
