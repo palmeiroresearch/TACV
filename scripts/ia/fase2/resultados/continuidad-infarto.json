@@ -1,0 +1,17 @@
+{
+  "anterior": {
+    "dice_global": 0.54411,
+    "dice_medio_positivos": 0.40704,
+    "cobertura": 0.59858,
+    "precision": 0.49873,
+    "series": 36,
+    "positivas": 36,
+    "con_interseccion": 32,
+    "negativas_alertadas": 0,
+    "cortes": 1052,
+    "cortes_positivos": 339,
+    "cortes_localizados": 210,
+    "cortes_negativos_alertados": 142
+  },
+  "candidato": null
+}

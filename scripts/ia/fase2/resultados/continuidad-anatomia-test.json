@@ -1,0 +1,46 @@
+{
+  "anterior": {
+    "dice_global": 0.69481,
+    "dice_medio_positivos": 0.57674,
+    "cobertura": 0.63473,
+    "precision": 0.76744,
+    "series": 39,
+    "positivas": 39,
+    "con_interseccion": 37,
+    "negativas_alertadas": 0,
+    "cortes": 1182,
+    "cortes_positivos": 523,
+    "cortes_localizados": 366,
+    "cortes_negativos_alertados": 44
+  },
+  "candidato": {
+    "dice_global": 0.69092,
+    "dice_medio_positivos": 0.58634,
+    "cobertura": 0.68421,
+    "precision": 0.69775,
+    "series": 39,
+    "positivas": 39,
+    "con_interseccion": 37,
+    "negativas_alertadas": 0,
+    "cortes": 1182,
+    "cortes_positivos": 523,
+    "cortes_localizados": 380,
+    "cortes_negativos_alertados": 44
+  },
+  "cortes": {
+    "positivos_recuperados": 15,
+    "positivos_perdidos": 1,
+    "negativos_corregidos": 11,
+    "negativos_nuevos": 11
+  },
+  "ic95": {
+    "delta_dice_global": [
+      -0.01443,
+      0.00915
+    ],
+    "delta_dice_medio_positivos": [
+      -0.00541,
+      0.02556
+    ]
+  }
+}

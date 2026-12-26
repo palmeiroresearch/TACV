@@ -1,0 +1,18 @@
+{
+  "anterior": {
+    "tp": 5,
+    "fn": 7,
+    "fp": 8,
+    "tn": 19,
+    "omit_positive": 0,
+    "omit_negative": 0
+  },
+  "candidato": {
+    "tp": 3,
+    "fn": 6,
+    "fp": 5,
+    "tn": 21,
+    "omit_positive": 3,
+    "omit_negative": 1
+  }
+}
