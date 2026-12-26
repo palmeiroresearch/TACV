@@ -1,0 +1,58 @@
+#brainLab,#brainDock {
+    --mint:#77dbb1; --edge:#34465c;
+    background:#101a28; color:#edf3fa; font-size:14px; line-height:1.45;
+    color-scheme:dark; accent-color:var(--mint);
+}
+#brainLab {
+    position:fixed; inset:0; margin:auto; width:min(580px,96vw);
+    max-height:94vh; max-height:94dvh; padding:clamp(12px,3vw,22px);
+    border:1px solid var(--edge); border-radius:15px; overflow:auto;
+    overscroll-behavior:contain; box-shadow:0 20px 80px #0008;
+}
+#brainLab[open] { display:block }
+#brainLab::backdrop { background:#020712cc }
+#brainLab [hidden],#brainDock[hidden] { display:none!important }
+#brainLab header,#brainLab footer,#brainLab section div,#brainDock header,#brainLayers,#brainJumps {
+    display:flex; align-items:center; flex-wrap:wrap; gap:7px;
+}
+#brainLab header,#brainLab footer { justify-content:space-between }
+#brainLab small,#brainLab a,#brainLab summary { color:var(--mint) }
+#brainLab small { letter-spacing:.13em; font-weight:bold }
+#brainLab h2 { font-size:22px }
+#brainLab p,#brainLab details,#brainStatus { color:#bccede; font-size:13px; margin:10px 0 }
+#brainLab summary { cursor:pointer }
+#brainLab .caution { background:#30271f; color:#ffcf94; padding:10px; border-radius:8px }
+#brainLab section { border:1px solid var(--edge); border-radius:10px; padding:12px; margin:10px 0 }
+#brainLab label,#brainLayers label { display:flex; gap:8px; align-items:center; cursor:pointer }
+#brainLab section p { margin:4px 0 9px }
+#brainLab input,#brainDock input { flex:none; width:16px; height:16px }
+#brainLab button,#brainDock button {
+    color:inherit; background:#1b2b3d; border:1px solid var(--edge); padding:7px 11px;
+    border-radius:7px; min-height:36px; cursor:pointer; font-size:13px;
+}
+#brainLab button:hover:enabled,#brainDock button:hover { border-color:var(--mint) }
+#brainLab button:disabled { opacity:.5; cursor:default }
+#brainLab #brainRun { background:var(--mint); color:#09291e; font-weight:bold }
+#brainLab #brainClose,#brainDock #brainClear { font-size:22px; line-height:1 }
+#brainLab progress { width:100%; margin-bottom:8px }
+#brainSeries { display:block; margin-bottom:6px }
+#mainArea:has(#brainDock:not([hidden])) { display:flex; flex-direction:column }
+#mainArea:has(#brainDock:not([hidden])) #viewportGrid { flex:1; min-height:0 }
+#brainDock { flex:none; max-height:35vh; overflow:auto; padding:7px 12px; border-top:1px solid var(--edge); font-size:12px }
+#brainDock header { color:#ffcf94 }
+#brainTime { margin-right:auto; color:#b6c4d3 }
+#brainDock button { min-width:32px; min-height:30px; padding:4px 8px }
+#brainLayers { margin:5px 0; column-gap:15px }
+#brainJumps { flex-wrap:nowrap; overflow-x:auto; white-space:nowrap; padding-bottom:3px }
+#brainShift { color:#b6c4d3 }
+#brainDock #brainJumps button[aria-current=true] { color:#0c1925; background:var(--mint) }
+#btnIA { flex:none }
+@media(max-width:680px) {
+    #brainDock { padding:5px 8px; max-height:33vh }
+    #brainDock header { position:sticky; top:-5px; background:#101a28; padding:3px 0 }
+    #brainTime { order:2 }
+    #brainDock strong { flex:1; min-width:95px }
+    #brainDock button { min-height:34px }
+    #brainLayers { flex-wrap:nowrap; overflow-x:auto; white-space:nowrap; padding:6px 0 }
+    #brainJumps { flex-wrap:nowrap }
+}

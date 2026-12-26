@@ -102,6 +102,8 @@ async function build() {
     copyFile('js/dicom.worker.js',           'js/dicom.worker.js');
     copyFile('js/tv-worker.js',              'js/tv-worker.js');
     copyFile('js/detect-worker.js',          'js/detect-worker.js');
+    for (const file of ['js/ia-core.js','js/ia-onnx-worker.js','models/especialistas.txt','models/LICENSE-BleedScene3D.txt']) copyFile(file,file);
+    for (const dir of ['lib/ort','models/web']) fs.cpSync(path.join(ROOT,dir),path.join(DIST,dir),{recursive:true});
     for (const file of ['js/ia-worker.js','js/ia-engine.js','js/ia-unet.wasm',
         'models/ct-ich-02.tacvia','models/LICENSE.txt','models/README.txt']) copyFile(file,file);
     // detect-worker.js hace importScripts de estos dos:
@@ -135,7 +137,7 @@ async function build() {
     const precache = /const ASSETS = \[[\s\S]*?\];/;
     if (!precache.test(sw)) fail('no se encontró la lista de recursos en sw.js');
     const bundled = new Set([...JS_FILES, ...CSS_FILES]);
-    const standalone = new Set(['lib/dicom-parser.min.js','lib/pako.min.js',
+    const standalone = new Set(['js/ia-core.js','lib/dicom-parser.min.js','lib/pako.min.js',
         'js/dicom-parser-bridge.js','js/research-core.js','js/detect-core.js']);
     const assets = ['./app.min.js','./app.min.css','./fonts/inter-latin.woff2','./fonts/inter-latin-ext.woff2'];
     for (const [,file] of sw.match(precache)[0].matchAll(/'\.\/([^']*)'/g)) {

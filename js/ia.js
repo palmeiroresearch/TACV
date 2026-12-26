@@ -232,7 +232,7 @@
     }
 
     document.addEventListener('click',e=>{
-        if (!e.target.closest('.ia-open') || dialog.open) return;
+        if (!e.target.closest('#iaExamples') || dialog.open) return;
         if (ResearchMode.isActive()) {
             UI.showToast('Lectura con IA desactivada en modo investigación.','warning');
             return;

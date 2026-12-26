@@ -57,7 +57,7 @@ async function run(){
     await until('document.readyState==="complete" && !!navigator.serviceWorker.controller');
     await shot('welcome');
     assert.equal(requests,0);
-    await ev('document.querySelector(".ia-welcome").click()');
+    await ev('document.querySelector(".ia-welcome").click();iaExamples.click()');
     await until('iaDialog.open && !iaDownload.disabled');
     await shot('install');
     assert.equal(requests,0);
@@ -78,7 +78,7 @@ async function run(){
     await c.enviar('Page.reload');
     await wait(1200);
     await until('document.readyState==="complete" && !!document.getElementById("btnIA")');
-    await ev('btnIA.click()');
+    await ev('btnIA.click();iaExamples.click()');
     await until('iaDialog.open && !iaReading.hidden && !iaRun.disabled');
     await ev('iaRun.click()');
     await until('!iaRun.disabled && iaStatus.textContent.includes("completado")');
@@ -114,7 +114,7 @@ async function run(){
     await ev('iaRun.click();iaClose.click()');
     await wait(300);
     assert.equal(await ev('iaReading.hidden && !iaDialog.open'),true);
-    await ev('btnIA.click()');
+    await ev('btnIA.click();iaExamples.click()');
     await until('iaDialog.open && !iaReading.hidden');
     await ev("window.dispatchEvent(new CustomEvent('tacv:researchModeChanged',{detail:{active:true}}))");
     await until('!iaDialog.open && iaReading.hidden');

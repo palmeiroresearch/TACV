@@ -81,16 +81,45 @@ mismo camino validado que una ROI dibujada a mano.
 
 ## Lectura con IA · Laboratorio opcional
 
-Pulsa **Lectura con IA** para descargar el paquete de 4,43 MB o importar
-`ct-ich-02.tacvia` desde el dispositivo. Después podrás analizar los cuatro
-TAC públicos incluidos sin conexión, navegar por los cortes marcados y
-compararlos con las anotaciones de los radiólogos. **Solo para demostración
-técnica.** La red omitió lesiones en la prueba interna y no analiza estudios
-de pacientes abiertos en el visor. Consulta el [informe y las instrucciones](scripts/ia/README.md).
+**Versión web experimental 1.12.0. Solo investigación no comercial con datos
+anonimizados.** Puede señalar regiones sanas y omitir lesiones. No usar para
+asistencia, triaje, diagnóstico, descarte ni informes. No hay validación clínica externa.
+
+1. Abre una TC craneal axial original sin contraste. Se requieren 10–80 cortes
+   DICOM de 512 × 512, píxel cuadrado de 0,3–0,85 mm, separación uniforme de
+   2–8 mm, orientación axial sin inclinación y calibración en UH.
+2. Pulsa **IA**. Descarga anatomía y hemorragia, infarto visible o ambos.
+   El motor compartido ocupa 12 MB y cada red 89 MB. Los bloques completos
+   se conservan si se corta la conexión. Espera a que figure como instalado.
+3. Para otro equipo, pulsa **Guardar paquete** e **Importar** en la misma
+   tarjeta del otro visor. Cada archivo .tacvweb incluye el motor. Con el
+   motor instalado también se admite el ONNX exacto de la versión. El visor
+   comprueba tamaño y SHA-256. No admite modelos arbitrarios.
+4. Confirma que la serie cumple los requisitos y pulsa **Analizar serie**.
+   Elige capas por color y pulsa números de corte. Los colores se mezclan
+   cuando se superponen. Solo se dibujan en la vista axial. Se borran al
+   cambiar de serie y se excluyen de mediciones e informes. La lectura se
+   desactiva durante el modo de investigación de mediciones.
+5. Para trabajar sin conexión, abre antes el visor por HTTPS y deja que su
+   servicio de caché termine de instalarse. Usa el mismo navegador, perfil
+   y dirección. La limpieza del almacenamiento del sitio borra los modelos.
+   Una pestaña privada o un dispositivo con poca RAM puede perderlos o fallar.
+
+El navegador necesita WebAssembly SIMD y almacenamiento IndexedDB. La IA usa
+CPU en un worker y no envía DICOM para el análisis. Cada red procesa tres
+cortes contiguos y promedia dos orientaciones. Las marcas se reescalan desde
+192 × 192. Los patrones no determinan antigüedad clínica. La cobertura del
+patrón antiguo fue del 7 %. La desviación es exploratoria, sin medida en mm.
+Consulta [método y limitaciones](models/especialistas.txt) y
+[pruebas reproducibles](scripts/ia/web/README.md).
+
+La opción **Ejemplos públicos** conserva el laboratorio CT-ICH de 4,43 MB.
+Permite importar ct-ich-02.tacvia y comparar cuatro TAC públicos con
+anotaciones de referencia. [Instrucciones](scripts/ia/README.md).
 
 ## Desarrollo
 
-Sin dependencias en tiempo de ejecución. `dicom-parser` y `pako` van en `lib/`
+`dicom-parser`, `pako` y el módulo JS de ONNX Runtime Web van en `lib/`
 y la única dependencia de desarrollo es `esbuild`, solo para el bundle.
 
 ```bash

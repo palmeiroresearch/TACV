@@ -666,6 +666,8 @@ class Viewport {
     }
 
     clearFrame() {
+        this.iaCanvas?.remove();
+        this.iaCanvas = null;
         this._tvWorker?.terminate();
         this._tvWorker = null;
         this._tvDenoisedPixels = null;

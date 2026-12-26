@@ -12,6 +12,7 @@ const OverlayRenderer = {
     render(viewport) {
         const ctx = viewport.overlayCtx;
         this._sync(viewport);
+        globalThis.IAWeb?.draw(viewport);
         ctx.clearRect(0, 0, viewport.overlayCanvas.width, viewport.overlayCanvas.height);
 
         /* Los planos reconstruidos no tienen frame: ni marcadores de

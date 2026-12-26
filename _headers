@@ -87,3 +87,9 @@
   Content-Type: application/octet-stream
   Content-Disposition: attachment
   Cache-Control: no-store
+
+/models/web/*
+  Cache-Control: no-store
+
+/lib/ort/ort.wasm.bundle.min.mjs
+  Content-Type: text/javascript

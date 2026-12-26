@@ -18,6 +18,7 @@
     <link rel="stylesheet" href="css/detector.css">
     <link rel="stylesheet" href="css/pacs.css">
     <link rel="stylesheet" href="css/ia.css">
+    <link rel="stylesheet" href="css/ia-web.css">
 </head>
 <body class="dark-mode" data-tool="pointer">
 
@@ -30,6 +31,27 @@
     </div>
 </div>
 
+<dialog id="brainLab" aria-labelledby="brainTitle">
+    <header><div><small>TACV &nbsp; / &nbsp; LABORATORIO</small><h2 id="brainTitle">Lectura con IA</h2></div>
+        <button id="brainClose" aria-label="Cerrar">×</button></header>
+    <p class="caution">Experimental · Solo investigación no comercial. Puede omitir lesiones y marcar tejido sano. No usar para diagnóstico, triaje ni decisiones clínicas.</p>
+    <p>Los cortes se procesan en este dispositivo. Descarga una vez o importa un paquete <b>.tacvweb</b>. El motor compartido ocupa 12 MB adicionales.</p>
+    <div id="brainModels"></div>
+    <input id="brainFile" type="file" accept=".tacvweb,.onnx" hidden>
+    <details><summary>Compatibilidad, resultados y licencias</summary>
+        <p>TC craneal axial original sin contraste, 10–80 cortes de 512 × 512, píxel cuadrado de 0,3–0,85 mm y separación regular de 2–8 mm. Los metadatos no garantizan que la serie sea apta. Requiere WebAssembly SIMD, almacenamiento local y memoria disponible.</p>
+        <p>Sin validación clínica externa. En pruebas separadas el Dice global fue 0,695 para sangre y 0,648 para infarto visible. La capa de patrón antiguo cubrió solo el 7 % del área anotada. Las capas no establecen la edad de una lesión ni descartan isquemia temprana.</p>
+        <p>Redes TACV entrenadas con BHSD, BleedScene3D (A. P. Sanner y cols., CC BY-NC-SA 4.0) y AISD (Liang y cols., MICCAI 2021). <a href="./models/especialistas.txt" target="_blank" rel="noopener">Método y créditos</a> · <a href="./models/LICENSE-BleedScene3D.txt" target="_blank" rel="noopener">Licencia</a></p>
+    </details>
+    <section>
+        <b id="brainSeries"></b>
+        <label><input id="brainConfirm" type="checkbox"> Confirmo que es una TC de cráneo sin contraste, anonimizada y de uso experimental.</label>
+    </section>
+    <div id="brainStatus" role="status"></div>
+    <progress id="brainProgress" hidden></progress>
+    <footer><button id="iaExamples">Ejemplos públicos</button><button id="brainCancel" hidden>Cancelar</button>
+        <button id="brainRun" disabled>Analizar serie</button></footer>
+</dialog>
 <dialog id="iaDialog" aria-labelledby="iaHeading">
     <header>
         <div><span class="ia-tag">TACV &nbsp; / &nbsp; LABORATORIO</span><h2 id="iaHeading">Lectura con IA</h2></div>
@@ -93,6 +115,8 @@
             <span class="brand-logo">⬡</span>
             <span class="brand-name">TAC Viewer</span>
         </div>
+
+        <button type="button" class="ia-open tool-btn" id="btnIA" title="Lectura con IA · Laboratorio" aria-label="Lectura con IA">IA</button>
 
         <!-- Tool groups -->
         <div class="toolbar-section tool-groups">
@@ -326,7 +350,6 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
                 Cerrar
             </button>
-            <button type="button" class="ia-open tool-btn" id="btnIA" title="Lectura con IA · Laboratorio" aria-label="Lectura con IA">IA</button>
             <!-- Abrir archivos -->
             <button class="tool-btn btn-open" id="btnOpenFiles" title="Abrir archivos DICOM">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
@@ -351,6 +374,13 @@
             <!-- Viewport cells inyectadas por viewport-layout.js -->
         </div>
 
+        <aside id="brainDock" aria-label="Resultados experimentales" hidden>
+            <header><strong>IA experimental · Sin uso clínico</strong><span id="brainTime"></span>
+                <button id="brainHide">Ocultar capas</button><button id="brainClear" aria-label="Borrar resultados">×</button></header>
+            <div id="brainLayers"></div>
+            <div id="brainJumps"></div>
+            <div id="brainShift"></div>
+        </aside>
         <!-- Pantalla de bienvenida (visible hasta cargar archivos) -->
         <div id="welcomeScreen">
             <div class="welcome-inner">
@@ -894,6 +924,11 @@
 <script defer src="js/loupe.js"></script>
 <script defer src="js/ia-store.js"></script>
 <script defer src="js/ia.js"></script>
+<script defer src="js/ia-modelos.js"></script>
+<script defer src="js/ia-runtime.js"></script>
+<script defer src="js/ia-core.js"></script>
+<script defer src="js/ia-web-store.js"></script>
+<script defer src="js/ia-web.js"></script>
 <script defer src="js/ui.js"></script>
 <script defer src="js/app.js"></script>
 </body>

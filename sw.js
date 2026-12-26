@@ -9,7 +9,7 @@
    - Message: SKIP_WAITING para activar update aprobado por usuario
    ============================================================ */
 
-const CACHE_VERSION = 'v1.11.0';
+const CACHE_VERSION = 'v1.12.0';
 const CACHE_NAME    = `tac-viewer-${CACHE_VERSION}`;
 
 /* ── Modo investigación: congelación de actualizaciones ──────
@@ -68,6 +68,17 @@ const ASSETS = [
     './css/detector.css',
     './css/pacs.css',
     './css/ia.css',
+    './js/ia-modelos.js',
+    './js/ia-runtime.js',
+    './js/ia-core.js',
+    './js/ia-web-store.js',
+    './js/ia-web.js',
+    './css/ia-web.css',
+    './js/ia-onnx-worker.js',
+    './lib/ort/ort.wasm.bundle.min.mjs',
+    './models/especialistas.txt',
+    './models/LICENSE-BleedScene3D.txt',
+
     './js/ia-store.js',
     './js/ia.js',
     './js/ia-worker.js',
@@ -208,7 +219,7 @@ self.addEventListener('fetch', (e) => {
     if (url.origin !== self.location.origin) return;
     // El paquete opcional se valida y conserva en IndexedDB. No duplicarlo
     // en la caché HTTP ni volver a descargarlo al abrir el visor.
-    if (url.pathname.endsWith('.tacvia')) return;
+    if (url.pathname.endsWith('.tacvia') || url.pathname.includes('/models/web/')) return;
 
     e.respondWith((async () => {
         const cached = await caches.match(e.request);
