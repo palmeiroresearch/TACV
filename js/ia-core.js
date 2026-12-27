@@ -1,7 +1,8 @@
 'use strict';
 // Compartido entre el visor y el worker. Ejes del modelo en LPS, de inferior a superior.
-globalThis.IACore = (() => {
-    const N = 192, area = N*N;
+globalThis.IACore = (function forSide(N) {
+    if (N!==192 && N!==320) throw Error('Resolución de IA no admitida.');
+    const area=N*N;
     const clamp = (v,a,b) => Math.max(a, Math.min(v,b));
     const vector = (v,n) => v?.length === n && v.every(Number.isFinite);
     function inspect(series) {
@@ -38,7 +39,7 @@ globalThis.IACore = (() => {
         return {order, flipX:ref.imageOrientation[0]<0,flipY:ref.imageOrientation[4]<0};
     }
     const f32=Math.fround, scale=f32(2.55);
-    const axis=Array.from({length:N},(_,i)=>i*511/191);
+    const axis=Array.from({length:N},(_,i)=>i*511/(N-1));
     function nearestEven(x) {
         const lo=Math.floor(x);
         return x-lo===.5 ? lo+(lo&1) : Math.round(x);
@@ -71,20 +72,18 @@ globalThis.IACore = (() => {
         if (!Number.isFinite(min+max) || min>-200 || max<300) throw Error('Rango de UH incompatible.');
         return out;
     }
-    function input(hu,z,mirror) {
-        const x=new Float32Array(3*area);
+    function input(hu,z,mirror,x=new Float32Array(3*area)) {
         for (let c=0;c<3;c++) {
             const start=clamp(z+c-1,0,hu.length/area-1)*area;
-            for (let j=0;j<area;j++) x[c*area+j]=(clamp(hu[start+(mirror?j+191-2*(j%192):j)],-15,110)-39)/27;
+            for (let j=0;j<area;j++) x[c*area+j]=(clamp(hu[start+(mirror?j+(N-1)-2*(j%N):j)],-15,110)-39)/27;
         }
         return x;
     }
-    function mask(a,b,thresholds,stroke) {
-        const result=new Uint8Array(area);
+    function mask(a,b,thresholds,stroke,result=new Uint8Array(area)) {
         for (let i=0;i<area;i++) {
             let bits=0;
             for (let c=0;c<3;c++) {
-                const k=i+c*area, p=f32((a[k]+b[k+191-2*(i%192)])/2);
+                const k=i+c*area, p=f32((a[k]+b[k+(N-1)-2*(i%N)])/2);
                 if (!Number.isFinite(p)) throw Error('Resultado numérico inválido.');
                 if (p>thresholds[c]) bits|=1<<c;
             }
@@ -135,5 +134,5 @@ globalThis.IACore = (() => {
         const score=features.reduce((sum,x,i)=>sum+(x-center[i])/scale[i]*weights[i+1],weights[0]);
         return 1/(1+Math.exp(-score))>=threshold;
     }
-    return {inspect,prepare,input,mask,area,shift};
-})();
+    return {inspect,prepare,input,mask,area,forSide,shift:N===192?shift:undefined};
+})(192);

@@ -1,16 +1,16 @@
 # TACV · Especialistas offline para TAC craneal
 
-**Solo para investigación no comercial. No usar en asistencia, triaje, diagnóstico, descarte, tratamiento ni informes clínicos.** El sistema puede pasar por alto lesiones o señalar regiones sanas. Los dos modelos se entrenaron por separado y se presentan como capas independientes. No hubo validación clínica externa, evaluación en el hospital ni prueba prospectiva de la combinación.
+**Solo para investigación no comercial. No usar en asistencia, triaje, diagnóstico, descarte, tratamiento ni informes clínicos.** El sistema puede pasar por alto lesiones o señalar regiones sanas. Los especialistas de anatomía e infarto se entrenaron por separado y se presentan como capas independientes. No hubo validación clínica externa, evaluación en el hospital ni prueba prospectiva de la combinación.
 
-Versión web experimental 1.12.0
+Versión web experimental 1.13.0
 Solo con estudios anonimizados. No usar para asistencia clínica.
 El motor ONNX Runtime Web 1.23.2 (MIT, Microsoft) ejecuta en CPU las redes
-convertidas a ONNX FP32. La app dibuja resultados de 192 × 192 reescalados
+convertidas a ONNX FP32. La app dibuja resultados de 192 × 192 o 320 × 320 reescalados
 a los cortes originales. Las marcas pueden solaparse y sus colores se mezclan.
 Para diferenciarlas, muestra cada capa por separado. Las marcas no forman
 parte de los informes ni de las mediciones. Los resultados se conservan en
 memoria solo mientras siga activa la serie.
-## Prueba reservada
+## Prueba reservada de los modelos de 192 × 192
 
 | Objetivo | Dice global | Dice medio de los positivos | Cobertura de referencia | Estudios positivos con alguna intersección |
 |---|---:|---:|---:|---:|
@@ -22,6 +22,20 @@ memoria solo mientras siga activa la serie.
 | Patrón antiguo | 0,117 | 0,065 | 7,0 % | 12/27 |
 
 Las métricas corresponden a las máscaras de 192 × 192, antes del retorno a 512 × 512. Dice es el doble del área común dividido por la suma de áreas, agregado sobre los cortes. La media por estudio da el mismo peso a cada positivo. Una intersección puede ser de un solo píxel. Los estudios con hemorragia y los de ictus son cohortes diferentes, enriquecidas en positivos. No se puede estimar la especificidad por paciente para sangre o infarto visible. Hubo marcas en 44 de 659 cortes sin sangre y 199 de 953 cortes sin infarto visible anotado. La cobertura del patrón antiguo es especialmente insuficiente.
+
+## Infarto de alta resolución, opcional
+
+Partimos de la red rápida y la ajustamos a 320 × 320 durante 18 épocas sobre 301 series AISD. Se eligieron los umbrales de 0,55, 0,45 y 0,60 en 36 series de validación. En las mismas 52 series de prueba (1.506 cortes), se llevaron las dos predicciones a la cuadrícula original de 512 × 512 por vecino más próximo antes de compararlas con las anotaciones. Esto explica las pequeñas diferencias respecto a la tabla anterior.
+
+| Objetivo | Dice rápido / alta resolución | Cobertura rápida / alta resolución | Cortes negativos marcados rápido / alta resolución |
+|---|---:|---:|---:|
+| Infarto visible | 0,648 / 0,677 | 71,6 % / 69,4 % | 199 / 135 |
+| Patrón agudo | 0,579 / 0,608 | 65,9 % / 66,1 % | 167 / 127 |
+| Patrón antiguo | 0,117 / 0,149 | 6,9 % / 8,1 % | 78 / 16 |
+
+La alta resolución redujo las marcas en los 953 cortes sin infarto visible anotado, con menor cobertura del área de infarto visible. La precisión por píxel pasó de 59,1 % a 66,0 %. Ambas redes tuvieron alguna intersección con el patrón antiguo solo en 12 de 27 casos. La comparación es interna y reutiliza la partición de estudios de trabajos anteriores. No establece la edad de una lesión ni permite descartar isquemia temprana.
+
+## Desviación y auditoría
 
 El clasificador de desviación asociada a hemorragia usa geometría de las tres máscaras anatómicas y regresión logística regularizada. Marcó 5 de 12 positivos y dio 8 alertas entre 27 negativos. Se le escaparon 7 casos. **No mide milímetros**. Delinear la línea media y reconocer su desplazamiento son tareas diferentes. Las etiquetas de relación de BleedScene3D no son mediciones clínicas del septo pelúcido.
 

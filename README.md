@@ -81,7 +81,7 @@ mismo camino validado que una ROI dibujada a mano.
 
 ## Lectura con IA · Laboratorio opcional
 
-**Versión web experimental 1.12.0. Solo investigación no comercial con datos
+**Versión web experimental 1.13.0. Solo investigación no comercial con datos
 anonimizados.** Puede señalar regiones sanas y omitir lesiones. No usar para
 asistencia, triaje, diagnóstico, descarte ni informes. No hay validación clínica externa.
 
@@ -89,6 +89,10 @@ asistencia, triaje, diagnóstico, descarte ni informes. No hay validación clín
    DICOM de 512 × 512, píxel cuadrado de 0,3–0,85 mm, separación uniforme de
    2–8 mm, orientación axial sin inclinación y calibración en UH.
 2. Pulsa **IA**. Descarga anatomía y hemorragia, infarto visible o ambos.
+   Elige **Infarto · Rápido** (192 × 192) o **Infarto · Alta resolución**
+   (320 × 320). Puedes instalar ambos y ejecutar uno cada vez junto con
+   anatomía. Al recargar con ambos instalados se selecciona el rápido.
+   Las instalaciones de la versión 1.12.0 siguen siendo válidas.
    El motor compartido ocupa 12 MB y cada red 89 MB. Los bloques completos
    se conservan si se corta la conexión. Espera a que figure como instalado.
 3. Para otro equipo, pulsa **Guardar paquete** e **Importar** en la misma
@@ -108,8 +112,10 @@ asistencia, triaje, diagnóstico, descarte ni informes. No hay validación clín
 El navegador necesita WebAssembly SIMD y almacenamiento IndexedDB. La IA usa
 CPU en un worker y no envía DICOM para el análisis. Cada red procesa tres
 cortes contiguos y promedia dos orientaciones. Las marcas se reescalan desde
-192 × 192. Los patrones no determinan antigüedad clínica. La cobertura del
-patrón antiguo fue del 7 %. La desviación es exploratoria, sin medida en mm.
+la resolución propia de cada red. En 52 estudios de prueba, la versión de 320
+marcó menos cortes negativos para infarto visible pero cubrió menos área anotada.
+Los patrones no determinan antigüedad clínica. Ambas versiones omitieron más del
+90 % del área de patrón antiguo. La desviación es exploratoria, sin medida en mm.
 Consulta [método y limitaciones](models/especialistas.txt) y
 [pruebas reproducibles](scripts/ia/web/README.md).
 

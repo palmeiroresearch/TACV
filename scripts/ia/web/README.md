@@ -8,10 +8,13 @@ de pacientes ni máscaras del estudio al control de versiones.
 
 Con el entorno de [entrenamiento](../especialistas/README.md), PyTorch 2.8 CPU,
 ONNX 1.19.1 y ONNX Runtime 1.23.2, desde el directorio privado que contiene
-los dos checkpoints y las carpetas prepared e ischemia, ejecutar en Bash
+los dos checkpoints originales y las carpetas prepared e ischemia, definir D
+como el directorio privado con infarto320.onnx y mejor.pt de la época 18.
+El entrenamiento y la evaluación de 320 se documentan en scripts/ia/alta_resolucion
+de la rama investigacion/fase2. Ejecutar en Bash
 
 ```bash
-python3 "$TACV/scripts/ia/web/convertir.py" "$SALIDA"
+python3 "$TACV/scripts/ia/web/convertir.py" "$SALIDA" --alta "$D/infarto320.onnx"
 ```
 
 TACV es la ruta absoluta al repositorio y SALIDA es una carpeta externa. El
@@ -44,6 +47,16 @@ compara los seis bits de cada píxel con la referencia de PyTorch. Comprueba
 navegación, ocultación, limpieza, vista estrecha, eliminación y reimportación
 local con rechazo de un archivo adulterado. Requiere una serie con marcas.
 
+Para evaluar anatomía y la red de 320, definir IA_MASK_320 como otra ruta
+nueva externa. La prueba también verifica el cambio entre redes, la recuperación
+de un bloque alterado y la importación portátil de alta resolución.
+
+```bash
+export IA_MASK_320
+python3 "$TACV/scripts/ia/web/referencia.py" "$IA_DICOM" "$IA_MASK_320" --alta "$D/mejor.pt"
+IA_DIST=1 npm run test:ia-web
+```
+
 ## Resultados de referencia
 
 - Anatomía, 32 cortes de auditoría. Diferencia absoluta máxima de 2,98 × 10⁻⁶.
@@ -58,3 +71,22 @@ local con rechazo de un archivo adulterado. Requiere una serie con marcas.
   el DICOM. No representa el total del navegador ni un mínimo garantizado.
 - Son pruebas de fidelidad y funcionamiento. No miden exactitud diagnóstica
   ni garantizan viabilidad en equipos reales de Apple, Android o Windows.
+
+## Comparación en 1.13.0
+
+En la serie AISD de 27 cortes, con los modelos instalados y Chromium Linux
+sin conexión, las máscaras coincidieron bit a bit con PyTorch para las dos
+combinaciones. Los tiempos incluyen anatomía y una de las redes de infarto.
+
+| Versión | Tiempo | Máximo RSS muestreado del proceso de renderizado |
+|---|---:|---:|
+| 1.12.0 | 56,9 s | 925 MiB |
+| 1.13.0 rápida | 49,6 s | 957 MiB |
+| 1.13.0 alta resolución | 94,0 s | 910 MiB |
+
+Una ejecución por opción en un entorno compartido, con muestreo cada 250 ms.
+Las diferencias de carga y la gestión de memoria del navegador impiden inferir
+una aceleración sistemática o una reducción del pico de RAM. Se reutiliza la
+entrada y se verifican los paquetes por bloques de hasta 16 MiB sin calcular
+una copia adicional completa para la huella. El motor aún necesita el modelo
+completo en memoria. No se midió el rendimiento en iPad.

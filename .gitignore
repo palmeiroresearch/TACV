@@ -25,7 +25,7 @@ Desktop.ini
 casos/
 
 # Los artefactos intermedios del entrenamiento quedan fuera de la web.
-scripts/ia/__pycache__/
+scripts/ia/**/__pycache__/
 scripts/ia/data/
 scripts/ia/small/
 scripts/ia/*.pt
