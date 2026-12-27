@@ -12,12 +12,13 @@ const IAWebStore=(()=>{
         return new Promise((resolve,reject)=>{
             const tx=db.transaction('parts',read?'readonly':'readwrite');
             const store=tx.objectStore('parts');
-            const req=read?store.get(key):write(store);
+            const req=read?store[read](key):write(store);
             tx.oncomplete=()=>resolve(req?.result);
             tx.onabort=()=>reject(tx.error);
         });
     }
-    const get=key=>transaction(true,key);
+    const get=key=>transaction('get',key);
+    const exists=key=>transaction('getKey',key);
     const write=fn=>transaction(false,null,fn);
     const count=s=>Math.ceil(s.size/s.part);
     const key=(s,i)=>s.sha+':'+i;
@@ -25,21 +26,35 @@ const IAWebStore=(()=>{
         store.delete(s.sha);
         for(let i=0;i<count(s);i++) store.delete(key(s,i));
     }
-    async function verify(bytes,s) {
+    async function verify(bytes,s,i) {
+        const size=Math.min(s.part,s.size-i*s.part);
+        const expected=s.blocks?.[i] ?? (count(s)===1?s.sha:null);
+        if (!bytes || bytes.byteLength!==size || !expected) return false;
         const hash=await crypto.subtle.digest('SHA-256',bytes);
         const hex=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
-        if (bytes.byteLength!==s.size || hex!==s.sha) throw Error('Archivo incompleto o alterado. Verifica la versión y vuelve a intentarlo.');
+        return hex===expected;
     }
+    // Volver a comprobar cada bloque incluso si fue instalado en una versión anterior.
+    // Si se daña uno, conservar el resto para que Reanudar pueda repararlo.
+    async function checked(s,i) {
+        const part=await get(key(s,i));
+        if(await verify(part,s,i)) return part;
+        await write(store=>{
+            store.delete(key(s,i));
+            store.delete(s.sha);
+        });
+        return null;
+    }
+    const wrongFile=()=>Error('Archivo incompleto o alterado. Comprueba la versión del paquete.');
     async function download(name,signal,progress) {
         const specs=[IARuntime,IAModels[name]];
         const total=specs[0].size+specs[1].size;
         let done=0;
         for(const s of specs) {
-            if (await get(s.sha)) { done+=s.size; progress(done,total); continue; }
             for(let i=0;i<count(s);i++) {
                 signal.throwIfAborted();
                 const size=Math.min(s.part,s.size-i*s.part);
-                if (!(await get(key(s,i)))) {
+                if (!(await exists(key(s,i))) || !(await checked(s,i))) {
                     const res=await fetch('./models/web/'+s.base+'.'+i+'.part',
                         {signal,cache:'no-store',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'});
                     if (!res.ok) throw Error('Descarga interrumpida. Pulsa Reanudar.');
@@ -56,12 +71,13 @@ const IAWebStore=(()=>{
                     }
                     if(offset!==size) throw Error('Descarga incompleta. Inténtalo de nuevo.');
                     signal.throwIfAborted();
+                    if (!await verify(part,s,i)) throw wrongFile();
+                    signal.throwIfAborted();
                     await write(store=>store.put(part.buffer,key(s,i)));
                 }
                 done+=size;
                 progress(done,total);
             }
-            await load(s,signal);
             signal.throwIfAborted();
             await write(store=>store.put(true,s.sha));
         }
@@ -70,11 +86,11 @@ const IAWebStore=(()=>{
         const data=new Uint8Array(s.size);
         for(let i=0;i<count(s);i++) {
             signal.throwIfAborted();
-            const part=await get(key(s,i));
-            if(part) data.set(new Uint8Array(part),i*s.part);
+            const part=await checked(s,i);
+            if(!part) throw Error('Falta un bloque o está dañado. Reanuda la descarga o importa el paquete.');
+            data.set(new Uint8Array(part),i*s.part);
         }
-        try { await verify(data,s); }
-        catch(e) { await write(store=>erase(store,s)); throw e; }
+        signal.throwIfAborted();
         return data.buffer;
     }
     async function install(name,file,signal,progress) {
@@ -85,28 +101,42 @@ const IAWebStore=(()=>{
             throw Error('Para la primera instalación importa el paquete .tacvweb con motor incluido.');
         const specs=portable?[IARuntime,model]:[model];
         let offset=0;
-        const parts=[];
-        for (const s of specs) {
-            const bytes=await file.slice(offset,offset+s.size).arrayBuffer();
-            await verify(bytes,s);
-            for(let i=0;i<count(s);i++) parts.push([bytes.slice(i*s.part,(i+1)*s.part),key(s,i)]);
+        // El fichero es inmutable. Validar todo antes de modificar IndexedDB.
+        // Usar una segunda lectura acotada para no retener el paquete entero en RAM.
+        for(const s of specs) {
+            for(let i=0;i<count(s);i++) {
+                signal.throwIfAborted();
+                const end=Math.min(s.size,(i+1)*s.part);
+                const part=await file.slice(offset+i*s.part,offset+end).arrayBuffer();
+                if(!await verify(part,s,i)) throw wrongFile();
+                progress(offset+end,file.size*2);
+            }
             offset+=s.size;
-            progress(offset,file.size);
-            signal.throwIfAborted();
         }
-        await write(store=>{
-            for (const [data,id] of parts) store.put(data,id);
-            for (const s of specs) store.put(true,s.sha);
-        });
+        offset=0;
+        for(const s of specs) {
+            for(let i=0;i<count(s);i++) {
+                signal.throwIfAborted();
+                const end=Math.min(s.size,(i+1)*s.part);
+                const part=await file.slice(offset+i*s.part,offset+end).arrayBuffer();
+                if(!await verify(part,s,i)) throw wrongFile();
+                signal.throwIfAborted();
+                await write(store=>store.put(part,key(s,i)));
+                progress(file.size+offset+end,file.size*2);
+            }
+            await write(store=>store.put(true,s.sha));
+            offset+=s.size;
+        }
     }
     async function state(name) {
         const s=IAModels[name];
         if (await get(s.sha) && await get(IARuntime.sha)) return 'ready';
-        return await get(key(s,0))?'partial':'empty';
+        for(let i=0;i<count(s);i++) if(await exists(key(s,i))) return 'partial';
+        return 'empty';
     }
     async function remove(name) {
         const rest=Object.keys(IAModels).filter(n=>n!==name);
-        const keep=(await Promise.all(rest.map(n=>get(key(IAModels[n],0))))).some(Boolean);
+        const keep=(await Promise.all(rest.map(state))).some(v=>v!=='empty');
         await write(store=>{
             erase(store,IAModels[name]);
             if (!keep) erase(store,IARuntime);

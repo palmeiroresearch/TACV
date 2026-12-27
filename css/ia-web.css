@@ -35,6 +35,11 @@
 #brainLab #brainRun { background:var(--mint); color:#09291e; font-weight:bold }
 #brainLab #brainClose,#brainDock #brainClear { font-size:22px; line-height:1 }
 #brainLab progress { width:100%; margin-bottom:8px }
+@media (min-width:590px) {
+    #brainModels section { display:grid; grid-template-columns:1fr auto; column-gap:8px }
+    #brainModels section div { grid-column:2; grid-row:1/3; justify-content:flex-end }
+    #brainModels section p { margin:3px 0 0 }
+}
 #brainSeries { display:block; margin-bottom:6px }
 #mainArea:has(#brainDock:not([hidden])) { display:flex; flex-direction:column }
 #mainArea:has(#brainDock:not([hidden])) #viewportGrid { flex:1; min-height:0 }

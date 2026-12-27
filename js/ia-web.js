@@ -4,8 +4,17 @@ globalThis.IAWeb=(()=>{
     const lab=el('Lab'), dock=el('Dock'), meter=el('Progress');
     const labels=['Ventrículos','Línea media','Sangre','Infarto visible','Patrón agudo','Patrón antiguo (baja cobertura)'];
     const colors=['#65d6ff','#ffe75d','#ff6477','#63e6ad','#ffae54','#c8a4ff'];
-    const titles={anatomia:'Anatomía y hemorragia',infarto:'Infarto visible'};
+    const titles={anatomia:'Anatomía y hemorragia',infarto:'Infarto · Rápido',infarto320:'Infarto · Alta resolución'};
     const names=Object.keys(titles);
+    const descriptions={
+        anatomia:'Ventrículos, línea media y sangre',
+        infarto:'192 × 192 · Menor consumo de recursos',
+        infarto320:'320 × 320 · Requiere más tiempo y memoria'
+    };
+    function choose(name) {
+        if (name==='infarto') cards.infarto320.check.checked=false;
+        if (name==='infarto320') cards.infarto.check.checked=false;
+    }
     const cards={};
     let task=null, target, result=null, valid=false;
     const status=s=>el('Status').textContent=s;
@@ -23,7 +32,10 @@ globalThis.IAWeb=(()=>{
     function progress(a,b) {
         meter.max=b;
         meter.value=a;
-        meter.hidden=false;
+        if (meter.hidden) {
+            meter.hidden=false;
+            el('Cancel').scrollIntoView({block:'nearest'});
+        }
     }
     function transfer(a,b) {
         progress(a,b);
@@ -41,18 +53,24 @@ globalThis.IAWeb=(()=>{
         card.innerHTML='<label><input type="checkbox" disabled><b></b></label><p></p><div></div>';
         card.querySelector('b').textContent=titles[name];
         const check=card.querySelector('input');
-        check.onchange=controls;
+        check.onchange=()=>{
+            if(check.checked) choose(name);
+            controls();
+        };
         el('Models').append(card);
         cards[name]={check,info:card.querySelector('p'),buttons:card.querySelector('div')};
     }
-    async function refresh() {
+    async function refresh(prefer) {
         for(const name of names) {
             const card=cards[name], {buttons,check,info}=card;
             const state=await IAWebStore.state(name);
             const ready=state==='ready';
-            if (card.ready!==ready) check.checked=ready;
+            if (card.ready!==ready) {
+                check.checked=ready && (name!=='infarto320' || !cards.infarto.check.checked || prefer===name);
+                if(check.checked) choose(name);
+            }
             card.ready=ready;
-            info.textContent=(name==='anatomia'?'Ventrículos, línea media y sangre':'Patrones visibles, agudos y antiguos')+
+            info.textContent=descriptions[name]+
                 ' · 89 MB'+(ready?' · Instalado':'');
             buttons.replaceChildren();
             if (ready) {
@@ -71,6 +89,7 @@ globalThis.IAWeb=(()=>{
                 button(buttons,state==='partial'?'Reanudar':'Descargar',()=>operate(async signal=>{
                     await IAWebStore.download(name,signal,transfer);
                     status('Modelo verificado y disponible sin conexión.');
+                    return name;
                 }));
                 button(buttons,'Importar',()=>{ target=name; el('File').click(); });
             }
@@ -86,8 +105,10 @@ globalThis.IAWeb=(()=>{
         const controller=task=new AbortController();
         controls();
         status('Preparando…');
+        el('Cancel').scrollIntoView({block:'nearest'});
+        let prefer;
         try {
-            await fn(controller.signal);
+            prefer=await fn(controller.signal);
         } catch(e) {
             status(controller.signal.aborted?'Operación cancelada.':
                 e.name==='QuotaExceededError'?'Espacio insuficiente en este navegador.':
@@ -95,7 +116,7 @@ globalThis.IAWeb=(()=>{
         } finally {
             task=null;
             meter.hidden=true;
-            if (lab.open) await refresh().catch(()=>status('Almacenamiento local no disponible.'));
+            if (lab.open) await refresh(prefer).catch(()=>status('Almacenamiento local no disponible.'));
             controls();
         }
     }
@@ -115,8 +136,12 @@ globalThis.IAWeb=(()=>{
         const file=e.target.files[0];
         e.target.value='';
         if (file) operate(async signal=>{
-            await IAWebStore.install(target,file,signal,transfer);
+            await IAWebStore.install(target,file,signal,(a,b)=>{
+                progress(a,b);
+                status((a<=b/2?'Verificando':'Instalando')+' paquete · '+Math.floor(a*100/b)+'%');
+            });
             status('Archivo verificado e instalado.');
+            return target;
         });
     };
     document.addEventListener('click',e=>{
@@ -169,40 +194,51 @@ globalThis.IAWeb=(()=>{
     el('Run').onclick=()=>operate(async signal=>{
         const start=performance.now(), series=SeriesPanel.getSeries();
         const geo=IACore.inspect(series), jobs=selected(), count=series.length;
-        const masks=new Uint8Array(count*IACore.area);
+        const layers={};
+        if(!jobs.length || jobs.filter(n=>n!=='anatomia').length>1)
+            throw Error('Selecciona un solo modelo de infarto.');
         for (const [i,name] of jobs.entries()) {
-            const spec=IAModels[name], stroke=name==='infarto';
+            const spec=IAModels[name], stroke=name!=='anatomia', side=spec.side||192;
             status(titles[name]+' · Verificando archivos y preparando cortes…');
             progress(i*count,count*jobs.length);
-            const volume=await IACore.prepare(series,geo,stroke,signal);
+            const volume=await IACore.forSide(side).prepare(series,geo,stroke,signal);
             const wasm=await IAWebStore.load(IARuntime,signal);
             const model=await IAWebStore.load(spec,signal);
-            const m=await runWorker({volume,wasm,model,stroke,thresholds:spec.thresholds},signal,n=>{
+            const m=await runWorker({volume,wasm,model,stroke,side,thresholds:spec.thresholds},signal,n=>{
                 progress(i*count+n,count*jobs.length);
                 status(titles[name]+' · Corte '+n+' de '+count);
             });
-            if (m.length!==masks.length) throw Error('Dimensiones de salida incorrectas.');
-            for(let j=0;j<m.length;j++) masks[j]|=m[j];
+            if (m.length!==count*side*side) throw Error('Dimensiones de salida incorrectas.');
+            // Cada red conserva su cuadrícula nativa hasta volver al píxel DICOM.
+            layers[stroke?'infarto':'anatomia']={
+                data:m,side,axis:Uint16Array.from({length:512},(_,i)=>Math.round(i*(side-1)/511))
+            };
         }
         signal.throwIfAborted();
         if (series!==SeriesPanel.getSeries() || ResearchMode.isActive() || !lab.open) return;
         const seconds=((performance.now()-start)/1000).toFixed(1);
-        show({series,geo,masks,jobs,seconds});
+        show({series,geo,layers,seconds});
         lab.close();
     });
     function show(r) {
         result=r;
-        r.bits=(r.jobs.includes('anatomia')?4:0)|(r.jobs.includes('infarto')?8:0);
+        const {anatomia,infarto}=r.layers;
+        r.bits=(anatomia?4:0)|(infarto?8:0);
         r.visible=true;
         r.present=r.geo.order.map((_,z)=>{
-            const start=z*IACore.area;
-            return r.masks.subarray(start,start+IACore.area).reduce((v,b)=>v|b,0);
+            let bits=0;
+            for(const layer of Object.values(r.layers)) {
+                const area=layer.side**2;
+                for(let j=z*area;j<(z+1)*area;j++) bits|=layer.data[j];
+            }
+            return bits;
         });
-        el('Time').textContent=r.series.length+' cortes · '+r.seconds+' s';
+        el('Time').textContent=r.series.length+' cortes · '+r.seconds+' s'+
+            (infarto?' · Infarto '+infarto.side+' × '+infarto.side:'');
         el('Hide').textContent='Ocultar capas';
         el('Layers').replaceChildren();
         labels.forEach((label,i)=>{
-            if (!r.jobs.includes(names[Math.floor(i/3)])) return;
+            if (i<3?!anatomia:!infarto) return;
             const row=document.createElement('label'), check=document.createElement('input');
             check.type='checkbox';
             check.checked=!!(r.bits&(1<<i));
@@ -216,8 +252,8 @@ globalThis.IAWeb=(()=>{
             };
         });
         el('Shift').textContent='';
-        if (r.jobs.includes('anatomia')) {
-            const shift=IACore.shift(r.masks,IAModels.anatomia.shift);
+        if (anatomia) {
+            const shift=IACore.shift(anatomia.data,IAModels.anatomia.shift);
             el('Shift').textContent='Desviación exploratoria · '+(shift===null?'no evaluable':shift?'marca':'sin marca')+
                 ' · Solo detectó 5 de 12 casos y marcó 8 de 27 negativos. No mide mm.';
         }
@@ -265,17 +301,19 @@ globalThis.IAWeb=(()=>{
         ViewportLayout.getAll().forEach(draw);
     }
     const palette=colors.map(hex=>hex.slice(1).match(/../g).map(x=>parseInt(x,16)));
-    const pos=Array.from({length:512},(_,i)=>Math.round(i*191/511));
     function paint(r,z) {
         if (r.cache?.z===z && r.cache.bits===r.bits) return r.cache.canvas;
         const canvas=document.createElement('canvas');
         canvas.width=canvas.height=512;
         const ctx=canvas.getContext('2d'), img=ctx.createImageData(512,512);
-        const offset=z*IACore.area;
+        const a=r.layers.anatomia, b=r.layers.infarto;
+        const row=(layer,y)=>layer.side*(z*layer.side+layer.axis[y]);
         for(let y=0;y<512;y++) {
-            const row=offset+192*pos[r.geo.flipY?511-y:y];
+            const iy=r.geo.flipY?511-y:y;
+            const ar=a?row(a,iy):0, br=b?row(b,iy):0;
             for(let x=0;x<512;x++) {
-                const code=r.masks[row+pos[r.geo.flipX?511-x:x]]&r.bits;
+                const ix=r.geo.flipX?511-x:x;
+                const code=((a?a.data[ar+a.axis[ix]]:0)|(b?b.data[br+b.axis[ix]]:0))&r.bits;
                 if (!code) continue;
                 const p=(y*512+x)*4;
                 let count=0,red=0,green=0,blue=0;

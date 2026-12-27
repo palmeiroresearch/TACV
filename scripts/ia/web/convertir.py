@@ -48,19 +48,32 @@ def export(name,dest):
     print(name,len(x),'max error',diff,'mask differences',mismatch,flush=True)
     if diff>1e-4 or mismatch/reference.size>1e-5:
         raise ValueError('Diferencia excesiva')
+    return package(name,file,dest,spec,epoch)
+
+
+def package(name,file,dest,spec,epoch,expected=None):
     data=file.read_bytes()
     digest=hashlib.sha256(data).hexdigest()
+    if expected and digest!=expected:
+        raise ValueError('ONNX de alta resolución no registrado')
     base=name+'-'+digest[:12]
+    blocks=[]
     for i in range(0,len(data),PART):
+        blocks.append(hashlib.sha256(data[i:i+PART]).hexdigest())
         (dest/f'{base}.{i//PART}.part').write_bytes(data[i:i+PART])
     return dict(size=len(data),sha=digest,part=PART,base=base,epoch=epoch,
-                classes=spec['classes'],thresholds=spec['thresholds'],**({'shift':spec['shift']} if not stroke else {}))
+                classes=spec['classes'],thresholds=spec['thresholds'],**({'shift':spec['shift']} if name=='anatomia' else {}),blocks=blocks)
 
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('dest',type=Path)
-    dest=parser.parse_args().dest
+    parser.add_argument('--alta',type=Path,required=True,help='ONNX de 320 ya exportado')
+    args=parser.parse_args()
+    dest=args.dest
     dest.mkdir(exist_ok=True,parents=True)
     registry={name:export(name,dest) for name in CONFIG}
+    from alta import ONNX, THRESHOLDS
+    spec=dict(CONFIG['infarto'],thresholds=THRESHOLDS)
+    registry['infarto320']=dict(package('infarto320',args.alta,dest,spec,18,ONNX),side=320)
     (dest/'registro.js').write_text("'use strict';\nconst IAModels = "+json.dumps(registry,indent=2)+";\n")

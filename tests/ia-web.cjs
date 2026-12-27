@@ -7,10 +7,11 @@ const {ws}=require('./helpers/cdp.cjs');
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const root=path.resolve(__dirname,'..',process.env.IA_DIST?'dist':'.');
 const browser=process.env.CHROME_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const high=!!process.env.IA_MASK_320;
 const files=fs.readdirSync(process.env.IA_DICOM).filter(f=>f.endsWith('.dcm')).map(f=>path.resolve(process.env.IA_DICOM,f));
 const mime={'.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.html':'text/html','.wasm':'application/wasm','.woff2':'font/woff2','.png':'image/png','.json':'application/json'};
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'tacv-ia-'));
-let requests=0, child, client;
+let requests=0, child, client, corruptBlock=high;
 
 const srv=http.createServer((req,res)=>{
     let rel=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';
@@ -21,6 +22,10 @@ const srv=http.createServer((req,res)=>{
     res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream','Cache-Control':'no-store'});
     const bytes=fs.readFileSync(file);
     if (rel.startsWith('models/web/')) requests++;
+    if (corruptBlock && rel.startsWith('models/web/infarto320-') && rel.endsWith('.2.part')) {
+        corruptBlock=false;
+        bytes[0]^=1;
+    }
     if (rel.endsWith('.1.part')) return setTimeout(()=>res.end(bytes),700);
     res.end(bytes);
 });
@@ -38,7 +43,7 @@ async function run(){
     const c=client=await ws(pages.find(p=>p.type==='page').webSocketDebuggerUrl);
     const ev=expr=>c.ev(expr);
     const until=async(expr)=>{
-        for(let j=0;j<1800;j++){
+        for(let j=0;j<4200;j++){
             if(await ev(expr))return;
             await wait(100);
         }
@@ -59,12 +64,12 @@ async function run(){
         await c.enviar('DOM.setFileInputFiles',{nodeId,files});
     };
     await ev('btnIA.click()');
-    await until('brainModels.children[1].querySelector("button")');
+    await until('brainModels.children[2].querySelector("button")');
     await shot('models');
     assert.equal(requests,0);
     const download=i=>ev('brainModels.children['+i+'].querySelector("button").click()');
     await download(0);
-    await until('brainProgress.value>=28000000');
+    await until('brainProgress.value>=29000000');
     await ev('brainCancel.click()');
     await until('brainCancel.hidden && brainModels.innerText.includes("Reanudar")');
     await download(0);
@@ -72,6 +77,16 @@ async function run(){
     await download(1);
     await until('brainCancel.hidden && brainModels.children[1].querySelector("input").checked');
     assert.ok(requests<=14);
+    if(high) {
+        const before=requests;
+        await download(2);
+        await until('brainCancel.hidden && brainStatus.innerText.includes("alterado") && brainModels.children[2].innerText.includes("Reanudar")');
+        assert.equal(requests-before,3);
+        await download(2);
+        await until('brainCancel.hidden && brainModels.children[2].querySelector("input").checked');
+        assert.equal(await ev('brainModels.children[1].querySelector("input").checked'),false);
+        assert.equal(requests-before,7);
+    }
     console.log('Descarga opcional, pausa y reanudación OK',requests);
     await c.enviar('Network.enable');
     await c.enviar('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
@@ -83,17 +98,24 @@ async function run(){
     await ev('btnIA.click()');
     console.log(await ev('brainSeries.textContent'),c.errores.slice(-2));
     await until('brainModels.children[1].querySelector("input").checked && !brainConfirm.disabled');
+    if(high) {
+        await until('!brainModels.children[2].querySelector("input").disabled');
+        await ev('brainModels.children[2].querySelector("input").click()');
+        assert.equal(await ev('brainModels.children[1].querySelector("input").checked'),false);
+    }
     await ev('brainConfirm.click();brainRun.click()');
     await until('(brainProgress.value>0 && !brainCancel.hidden) || brainStatus.innerText.includes("Fallo")');
     await ev('brainCancel.click()');
     await until('brainCancel.hidden && brainDock.hidden');
     // Captura únicamente la huella de las dos salidas antes de pintarlas.
     await ev(`window.bits=new Uint8Array(${files.length}*192*192);
+        window.detail=new Uint8Array(${high?files.length*320*320:0});
         window.Worker=class extends Worker {
             constructor(...args) {
                 super(...args);
                 this.addEventListener('message',e=>{
-                    if(e.data.masks) e.data.masks.forEach((v,i)=>bits[i]|=v);
+                    if(e.data.masks?.length===bits.length) e.data.masks.forEach((v,i)=>bits[i]|=v);
+                    else if(e.data.masks) detail.set(e.data.masks);
                 });
             }
         }`);
@@ -103,7 +125,17 @@ async function run(){
     console.log('Análisis offline',await ev('brainStatus.textContent+" "+brainTime.textContent+" "+brainShift.textContent'),Date.now()-start,'ms');
     assert.equal(await ev('brainDock.hidden'),false);
     const hash=await ev(`crypto.subtle.digest('SHA-256',bits).then(a=>Array.from(new Uint8Array(a),b=>b.toString(16).padStart(2,"0")).join(""))`);
-    if(process.env.IA_MASK) assert.equal(hash,require('node:crypto').createHash('sha256').update(fs.readFileSync(process.env.IA_MASK)).digest('hex'));
+    const digest=bytes=>require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+    if(process.env.IA_MASK) {
+        const ref=fs.readFileSync(process.env.IA_MASK);
+        assert.equal(hash,digest(high?ref.map(v=>v&7):ref));
+    }
+    if(high) {
+        const full=await ev(`crypto.subtle.digest('SHA-256',detail).then(a=>Array.from(new Uint8Array(a),b=>b.toString(16).padStart(2,"0")).join(""))`);
+        assert.equal(full,digest(fs.readFileSync(process.env.IA_MASK_320)));
+        assert.equal(await ev('brainTime.innerText.includes("320 × 320")'),true);
+        console.log('Alta resolución OK',full);
+    }
     console.log('Máscaras OK',hash);
     assert.equal(await ev('brainLayers.children.length'),6);
     await ev('brainJumps.querySelector("button").click()');
@@ -121,20 +153,20 @@ async function run(){
     console.log('Capas, navegación y limpieza OK');
     await ev('window.confirm=()=>true; btnIA.click()');
     await until('brainModels.children[0].innerText.includes("Eliminar")');
-    for(const i of [0,1]) {
+    for(const i of (high?[0,1,2]:[0,1])) {
         await ev('brainModels.children['+i+'].querySelectorAll("button")[1].click()');
         await until('brainCancel.hidden && brainModels.children['+i+'].innerText.includes("Importar")');
     }
     const pieces=fs.readdirSync(path.join(root,'models/web')).sort();
-    const portable=Buffer.concat(['ort-','anatomia-'].flatMap(p=>pieces.filter(f=>f.startsWith(p)).map(f=>fs.readFileSync(path.join(root,'models/web',f)))));
+    const portable=Buffer.concat(['ort-',high?'infarto320-':'anatomia-'].flatMap(p=>pieces.filter(f=>f.startsWith(p)).map(f=>fs.readFileSync(path.join(root,'models/web',f)))));
     const local=path.join(profile,'test.tacvweb');
     for (const corrupt of [true,false]) {
         portable[portable.length-1]^=1;
         fs.writeFileSync(local,portable);
-        await ev('brainModels.children[0].querySelectorAll("button")[1].click()');
+        await ev('brainModels.children['+(high?2:0)+'].querySelectorAll("button")[1].click()');
         await choose('#brainFile',[local]);
         await until('brainCancel.hidden && brainStatus.innerText.includes("'+(corrupt?'alterado':'verificado')+'")');
-        assert.equal(await ev('brainModels.children[0].querySelector("input").checked'),!corrupt);
+        assert.equal(await ev('brainModels.children['+(high?2:0)+'].querySelector("input").checked'),!corrupt);
     }
     console.log('Importación portátil offline, rechazo de archivo alterado y borrado OK');
 }

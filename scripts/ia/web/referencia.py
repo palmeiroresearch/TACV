@@ -19,6 +19,7 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('dicom',type=Path)
     parser.add_argument('output',type=Path)
+    parser.add_argument('--alta',type=Path,help='Checkpoint de 320 en vez de las dos redes de 192')
     args=parser.parse_args()
     if args.output.resolve().is_relative_to(ROOT):
         raise ValueError('Guardar fuera del repositorio.')
@@ -32,14 +33,25 @@ def main():
     volume=np.stack([d.pixel_array.astype(np.float32)*float(d.RescaleSlope)+float(d.RescaleIntercept)
                      for d in series])
     registry=json.loads((ROOT/'scripts/ia/especialistas/registro.json').read_text())
-    out=np.zeros((len(series),192,192),dtype=np.uint8)
+    side=320 if args.alta else 192
+    if args.alta:
+        from alta import CHECKPOINT, THRESHOLDS
+        registry={'infarto':dict(sha256=CHECKPOINT,thresholds=THRESHOLDS)}
+    out=np.zeros((len(series),side,side),dtype=np.uint8)
     for name,spec in registry.items():
         stroke=name=='infarto'
-        source=Path(name+'.pt')
+        source=args.alta or Path(name+'.pt')
         if hashlib.sha256(source.read_bytes()).hexdigest()!=spec['sha256']:
             raise ValueError('Checkpoint no registrado')
         model,_=load_model(source)
-        scores=predict(model,stack(prepare(volume,stroke))).numpy()
+        if args.alta:
+            from scipy.ndimage import zoom
+            grey=((volume+10)*2.55).clip(0,255).astype('uint8')
+            scaled=zoom(grey.astype('float32'),(1,side/512,side/512),order=1,prefilter=False)
+            hu=np.rint(scaled/2.55-10)
+        else:
+            hu=prepare(volume,stroke)
+        scores=predict(model,stack(hu)).numpy()
         binary=masks(scores,spec['thresholds'],stroke)
         if not stroke:
             print('Desviación',classify(binary,spec['shift']))
