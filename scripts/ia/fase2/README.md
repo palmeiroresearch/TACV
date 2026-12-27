@@ -120,3 +120,23 @@ posprocesamiento. No se ha activado en la interfaz ni evaluado en hardware móvi
 Los tres experimentos permanecen separados de la versión web que se descarga.
 Ninguno justifica reemplazar las capas actuales. Las limitaciones previas de
 esas capas siguen vigentes. No deben emplearse para decisiones clínicas.
+
+## Segunda comparación anatómica
+
+Se entrenó un clasificador de 70 árboles en 50 volúmenes. Usa intensidades,
+contexto local y las probabilidades de las redes de partida. Para la desviación
+se ajustó otra regresión logística con rasgos de alineación relativos al cráneo.
+Se exploraron umbrales de sangre en diez series de validación y se congeló
+el valor de 0,34. Esta exploración posterior reutiliza los mismos conjuntos,
+por lo que no constituye una confirmación independiente.
+
+En las 39 series de prueba, el Dice de sangre pasó de 0,695 a 0,733, la cobertura
+de 63,5 % a 65,9 % y la precisión por píxel de 76,7 % a 82,5 %. Se localizaron
+388 de 523 cortes positivos frente a 366. Sin embargo, las marcas en cortes
+negativos aumentaron de 44 a 51 de 659. La desviación pasó de 5 a 2 aciertos
+sobre 12 positivos y de 8 a 6 falsas alertas sobre 27 negativos. El candidato se
+abstuvo en dos positivos y un negativo. Se mantienen ambas funciones de partida.
+[Tablas de prueba](resultados/contexto-test.json) · [Parámetros](resultados/contexto.json).
+
+El experimento de [infarto a 320](../alta_resolucion/README.md) se ofrece
+por separado en 1.13.0. Todos los resultados siguen siendo exploratorios.

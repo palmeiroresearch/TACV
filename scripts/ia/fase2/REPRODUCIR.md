@@ -32,6 +32,8 @@ done
 
 ```bash
 python3 "$F/predecir.py" anatomia/test infarto/test
+python3 "$F/anatomia_contexto.py" fit
+python3 "$F/anatomia_contexto.py" test
 python3 "$F/desplazamiento.py" test
 python3 "$F/remoto.py" test
 for model in anatomia infarto

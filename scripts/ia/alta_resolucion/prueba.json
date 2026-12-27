@@ -1,0 +1,122 @@
+{
+  "infarto_visible": {
+    "anterior": {
+      "dice_global": 0.64766,
+      "dice_medio_positivos": 0.45181,
+      "cobertura": 0.71587,
+      "precision": 0.59132,
+      "series": 52,
+      "positivas": 52,
+      "con_interseccion": 52,
+      "negativas_alertadas": 0,
+      "cortes": 1506,
+      "cortes_positivos": 553,
+      "cortes_localizados": 407,
+      "cortes_negativos_alertados": 199
+    },
+    "candidato": {
+      "dice_global": 0.67668,
+      "dice_medio_positivos": 0.49287,
+      "cobertura": 0.69402,
+      "precision": 0.66019,
+      "series": 52,
+      "positivas": 52,
+      "con_interseccion": 52,
+      "negativas_alertadas": 0,
+      "cortes": 1506,
+      "cortes_positivos": 553,
+      "cortes_localizados": 433,
+      "cortes_negativos_alertados": 135
+    },
+    "delta_ic95": {
+      "global": [
+        0.01123,
+        0.05302
+      ],
+      "media": [
+        0.01075,
+        0.07067
+      ]
+    }
+  },
+  "agudo": {
+    "anterior": {
+      "dice_global": 0.57851,
+      "dice_medio_positivos": 0.38336,
+      "cobertura": 0.65902,
+      "precision": 0.51553,
+      "series": 52,
+      "positivas": 51,
+      "con_interseccion": 47,
+      "negativas_alertadas": 1,
+      "cortes": 1506,
+      "cortes_positivos": 470,
+      "cortes_localizados": 309,
+      "cortes_negativos_alertados": 167
+    },
+    "candidato": {
+      "dice_global": 0.60789,
+      "dice_medio_positivos": 0.42124,
+      "cobertura": 0.6607,
+      "precision": 0.56289,
+      "series": 52,
+      "positivas": 51,
+      "con_interseccion": 50,
+      "negativas_alertadas": 1,
+      "cortes": 1506,
+      "cortes_positivos": 470,
+      "cortes_localizados": 345,
+      "cortes_negativos_alertados": 127
+    },
+    "delta_ic95": {
+      "global": [
+        0.01102,
+        0.05246
+      ],
+      "media": [
+        0.00905,
+        0.06588
+      ]
+    }
+  },
+  "remoto": {
+    "anterior": {
+      "dice_global": 0.11672,
+      "dice_medio_positivos": 0.06376,
+      "cobertura": 0.06948,
+      "precision": 0.3645,
+      "series": 52,
+      "positivas": 27,
+      "con_interseccion": 12,
+      "negativas_alertadas": 12,
+      "cortes": 1506,
+      "cortes_positivos": 145,
+      "cortes_localizados": 39,
+      "cortes_negativos_alertados": 78
+    },
+    "candidato": {
+      "dice_global": 0.14926,
+      "dice_medio_positivos": 0.09903,
+      "cobertura": 0.0814,
+      "precision": 0.89796,
+      "series": 52,
+      "positivas": 27,
+      "con_interseccion": 12,
+      "negativas_alertadas": 6,
+      "cortes": 1506,
+      "cortes_positivos": 145,
+      "cortes_localizados": 44,
+      "cortes_negativos_alertados": 16
+    },
+    "delta_ic95": {
+      "global": [
+        -0.02712,
+        0.14412
+      ],
+      "media": [
+        -0.00981,
+        0.08767
+      ]
+    }
+  }
+}

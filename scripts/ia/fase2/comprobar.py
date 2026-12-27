@@ -15,6 +15,11 @@ def read(path):
 def verify(root):
     blood=read(BASE/'anatomia-resultados.json')['test']
     stroke=read(BASE/'infarto-resultados.json')['test']
+    context=read(root/'contexto-test.json')
+    assert context['sangre']['anterior']==blood['sangre']
+    assert context['desviacion']['anterior']==blood['desviacion']
+    assert sum(context['desviacion']['candidato'].values())==39
+    assert read(root/'contexto.json')['threshold']==context['threshold']
     shift=read(root/'shift-test.json')
     continuity=read(root/'continuidad-anatomia-test.json')
     remote=read(root/'remoto-test.json')
@@ -25,7 +30,7 @@ def verify(root):
     assert remote['union_opcional']['anterior']==stroke['infarto_visible']
     assert sum(shift['candidato'].values())==39
     assert read(root/'continuidad-infarto.json')['candidato'] is None
-    for study in (continuity,remote['remoto'],remote['union_opcional']):
+    for study in (context['sangre'],continuity,remote['remoto'],remote['union_opcional']):
         new,old=study['candidato'],study['anterior']
         for key in ('series','positivas','cortes','cortes_positivos'):
             assert new[key]==old[key],key

@@ -66,3 +66,26 @@ Se escribe umbrales.json antes de procesar la prueba y prueba.json al finalizar.
 Los intervalos de cambio de Dice usan 4.000 remuestreos emparejados por serie.
 Las predicciones intermedias quedan en la carpeta privada para reanudar el cálculo.
 El proceso no instala modelos, no publica resultados ni modifica la versión web.
+
+## Resultado y uso en 1.13.0
+
+Se fijaron los [umbrales](umbrales.json) de 0,55, 0,45 y 0,60 en validación.
+La [comparación interna](prueba.json) abarca 52 series AISD y 1.506 cortes.
+Se muestran los valores de los modelos de 192 y 320, ambos evaluados a 512.
+
+| Máscara | Dice global de 192 a 320 | IC 95 % de la diferencia | Cobertura de 192 a 320 |
+|---|---:|---:|---:|
+| Visible | 0,648 → 0,677 | +0,011 a +0,053 | 71,6 % → 69,4 % |
+| Agudo | 0,579 → 0,608 | +0,011 a +0,052 | 65,9 % → 66,1 % |
+| Antiguo | 0,117 → 0,149 | −0,027 a +0,144 | 6,9 % → 8,1 % |
+
+En infarto visible hubo intersección en 433 de 553 cortes positivos frente
+a 407 y marcas en 135 de 953 cortes negativos frente a 199. Todos los estudios
+tenían infarto visible anotado. La detección del patrón antiguo sigue siendo
+muy deficiente, con alguna intersección en solo 12 de 27 positivos para ambas
+versiones. Las particiones se han usado en trabajos previos. Estos intervalos
+exploratorios no contemplan comparaciones múltiples ni sustituyen una prueba externa.
+
+El visor 1.13.0 ofrece la descarga experimental de 320 por separado y conserva
+la red rápida de 192, que cubrió más área de infarto visible. Las instrucciones
+de conversión y verificación en el navegador están en [web](../web/README.md).
