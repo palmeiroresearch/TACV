@@ -1,0 +1,27 @@
+{
+  "epoch": 18,
+  "step": 1728,
+  "shape": [
+    1,
+    3,
+    320,
+    320
+  ],
+  "classes": [
+    "infarto_visible",
+    "agudo",
+    "remoto"
+  ],
+  "opset": 17,
+  "sha256": "52b27a401aa28657bfcc876c056276dc79828c334666240e33afe1766bbcdbb7",
+  "parity": {
+    "slices": 14,
+    "max_error": 1.0132789611816406e-06,
+    "mask_differences": 0,
+    "thresholds": [
+      0.5,
+      0.5,
+      0.4
+    ]
+  }
+}
