@@ -109,13 +109,14 @@ async function run(){
     await until('brainCancel.hidden && brainDock.hidden');
     // Captura únicamente la huella de las dos salidas antes de pintarlas.
     await ev(`window.bits=new Uint8Array(${files.length}*192*192);
+        window.acute=new Uint8Array(${high?files.length*320*320:0});
         window.detail=new Uint8Array(${high?files.length*320*320:0});
         window.Worker=class extends Worker {
             constructor(...args) {
                 super(...args);
                 this.addEventListener('message',e=>{
-                    if(e.data.masks?.length===bits.length) e.data.masks.forEach((v,i)=>bits[i]|=v);
-                    else if(e.data.masks) detail.set(e.data.masks);
+                    if(e.data.masks?.length===bits.length) e.data.masks.forEach((v,i)=>bits[i]|=v&63);
+                    else if(e.data.masks) e.data.masks.forEach((v,i)=>{detail[i]=v&63;acute[i]=v>>>7});
                 });
             }
         }`);
@@ -137,7 +138,21 @@ async function run(){
         console.log('Alta resolución OK',full);
     }
     console.log('Máscaras OK',hash);
-    assert.equal(await ev('brainLayers.children.length'),6);
+    assert.equal(await ev('brainLayers.children.length'),high?8:7);
+    if(high && process.env.IA_ACUTE) {
+        const h=await ev(`crypto.subtle.digest('SHA-256',acute).then(a=>Array.from(new Uint8Array(a),b=>b.toString(16).padStart(2,"0")).join(""))`);
+        assert.equal(h,digest(fs.readFileSync(process.env.IA_ACUTE)));
+        console.log('Agudo · contexto OK');
+    }
+    for(const [i,j] of high?[[6,2],[7,4]]:[[6,2]]) {
+        const toggle=k=>'brainLayers.children['+k+'].querySelector("input")';
+        assert.equal(await ev(toggle(i)+'.checked'),false);
+        await ev(toggle(i)+'.click()');
+        assert.equal(await ev(toggle(j)+'.checked'),false);
+        await ev(toggle(j)+'.click()');
+        assert.equal(await ev(toggle(i)+'.checked'),false);
+        if(j===4) await ev(toggle(j)+'.click()');
+    }
     await ev('brainJumps.querySelector("button").click()');
     await until('document.querySelector(".brain-mask") && brainJumps.querySelector("button").getAttribute("aria-current")==="true"');
     await shot('brain-desktop');
@@ -151,6 +166,45 @@ async function run(){
     assert.equal(await ev('brainDock.hidden && !document.querySelector(".brain-mask")'),true);
     assert.deepEqual(c.errores,[]);
     console.log('Capas, navegación y limpieza OK');
+    if(process.env.IA_BHSD) {
+        // Serie BHSD de auditoría. Leer los dos paquetes de IndexedDB con la red desconectada.
+        const cfg=require('node:vm').runInNewContext(['ia-modelos','ia-runtime'].map(n=>
+            fs.readFileSync(path.resolve(__dirname,'../js/'+n+'.js'),'utf8')).join('\n')+
+            '\n[IARuntime,IAModels.anatomia]');
+        const input=fs.readFileSync(path.join(process.env.IA_BHSD,'audit.hu'));
+        await ev(`(async()=>{
+            const db=await new Promise(resolve=>{
+                const r=indexedDB.open('tacv-ia-web');r.onsuccess=()=>resolve(r.result);
+            });
+            const read=async spec=>{
+                const bytes=new Uint8Array(spec.size);
+                for(let j=0;j*spec.part<spec.size;j++){
+                    const part=await new Promise(resolve=>{
+                        const r=db.transaction('parts').objectStore('parts').get(spec.sha+':'+j);
+                        r.onsuccess=()=>resolve(r.result);
+                    });
+                    bytes.set(new Uint8Array(part),j*spec.part);
+                }
+                return bytes.buffer;
+            };
+            const [a,b]=${JSON.stringify(cfg)};
+            const wasm=await read(a), model=await read(b);
+            db.close();
+            const volume=new Int16Array(Uint8Array.from(atob('${input.toString('base64')}'),c=>c.charCodeAt(0)).buffer);
+            const w=new Worker('./js/ia-onnx-worker.js',{type:'module'});
+            w.onmessage=async({data})=>{
+                if(data.error) window.auditHash='fallo';
+                if(!data.masks) return;
+                const h=await crypto.subtle.digest('SHA-256',data.masks.map(v=>(v>>6)&1));
+                window.auditHash=Array.from(new Uint8Array(h),v=>v.toString(16).padStart(2,'0')).join('');
+                w.terminate();
+            };
+            w.postMessage({model,wasm,volume,side:192,stroke:false,thresholds:b.thresholds},[model,wasm,volume.buffer]);
+        })()`);
+        await until('!!window.auditHash');
+        assert.equal(await ev('window.auditHash'),digest(fs.readFileSync(path.join(process.env.IA_BHSD,'audit.bin'))));
+        console.log('Sangre · contexto BHSD OK');
+    }
     await ev('window.confirm=()=>true; btnIA.click()');
     await until('brainModels.children[0].innerText.includes("Eliminar")');
     for(const i of (high?[0,1,2]:[0,1])) {

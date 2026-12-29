@@ -90,3 +90,16 @@ una aceleración sistemática o una reducción del pico de RAM. Se reutiliza la
 entrada y se verifican los paquetes por bloques de hasta 16 MiB sin calcular
 una copia adicional completa para la huella. El motor aún necesita el modelo
 completo en memoria. No se midió el rendimiento en iPad.
+
+## Comprobación de las capas de contexto en 1.14.0
+
+Se mantienen las seis máscaras iniciales. El worker activa además el bit 64 para
+sangre con anatomía y el bit 128 para agudo con la red de 320. Los árboles y los
+descriptores están incluidos en el servicio de caché de la web. El usuario puede
+alternar capas sin volver a analizar. La red de 192 para infarto no cambia.
+
+Para comparar estas dos capas en Chromium, ver las instrucciones de
+scripts/ia/refinamiento en la rama investigacion/fase2. Se necesitan las
+variables opcionales IA_BHSD (carpeta privada de la auditoría) e IA_ACUTE
+(máscara binaria externa de patrón agudo). Los estudios y sus resultados
+individuales nunca van al repositorio.

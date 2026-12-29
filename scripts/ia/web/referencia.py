@@ -20,7 +20,10 @@ def main():
     parser.add_argument('dicom',type=Path)
     parser.add_argument('output',type=Path)
     parser.add_argument('--alta',type=Path,help='Checkpoint de 320 en vez de las dos redes de 192')
+    parser.add_argument('--guardar-hu',type=Path,help='Volumen privado para la prueba adicional de 320')
     args=parser.parse_args()
+    if args.guardar_hu and (not args.alta or args.guardar_hu.resolve().is_relative_to(ROOT)):
+        raise ValueError('Requiere --alta y una ruta privada externa.')
     if args.output.resolve().is_relative_to(ROOT):
         raise ValueError('Guardar fuera del repositorio.')
     series=sorted((pydicom.dcmread(p) for p in args.dicom.glob('*.dcm')),
@@ -49,6 +52,9 @@ def main():
             grey=((volume+10)*2.55).clip(0,255).astype('uint8')
             scaled=zoom(grey.astype('float32'),(1,side/512,side/512),order=1,prefilter=False)
             hu=np.rint(scaled/2.55-10)
+            if args.guardar_hu:
+                with args.guardar_hu.open('xb') as private:
+                    private.write(hu.astype('<i2').tobytes())
         else:
             hu=prepare(volume,stroke)
         scores=predict(model,stack(hu)).numpy()

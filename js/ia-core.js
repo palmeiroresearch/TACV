@@ -79,12 +79,13 @@ globalThis.IACore = (function forSide(N) {
         }
         return x;
     }
-    function mask(a,b,thresholds,stroke,result=new Uint8Array(area)) {
+    function mask(a,b,thresholds,stroke,result=new Uint8Array(area),scores=null) {
         for (let i=0;i<area;i++) {
             let bits=0;
             for (let c=0;c<3;c++) {
                 const k=i+c*area, p=f32((a[k]+b[k+(N-1)-2*(i%N)])/2);
                 if (!Number.isFinite(p)) throw Error('Resultado numérico inválido.');
+                if (scores) scores[k]=p;
                 if (p>thresholds[c]) bits|=1<<c;
             }
             if (stroke) {

@@ -9,7 +9,7 @@
    - Message: SKIP_WAITING para activar update aprobado por usuario
    ============================================================ */
 
-const CACHE_VERSION = 'v1.13.0';
+const CACHE_VERSION = 'v1.14.0';
 const CACHE_NAME    = `tac-viewer-${CACHE_VERSION}`;
 
 /* ── Modo investigación: congelación de actualizaciones ──────
@@ -75,6 +75,8 @@ const ASSETS = [
     './js/ia-web.js',
     './css/ia-web.css',
     './js/ia-onnx-worker.js',
+    './js/ia-contexto.js',
+    './js/ia-ajustes.js',
     './lib/ort/ort.wasm.bundle.min.mjs',
     './models/especialistas.txt',
     './models/LICENSE-BleedScene3D.txt',

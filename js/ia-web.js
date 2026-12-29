@@ -2,14 +2,15 @@
 globalThis.IAWeb=(()=>{
     const el=id=>document.getElementById('brain'+id);
     const lab=el('Lab'), dock=el('Dock'), meter=el('Progress');
-    const labels=['Ventrículos','Línea media','Sangre','Infarto visible','Patrón agudo','Patrón antiguo (baja cobertura)'];
-    const colors=['#65d6ff','#ffe75d','#ff6477','#63e6ad','#ffae54','#c8a4ff'];
+    const labels=['Ventrículos','Línea media','Sangre','Infarto visible','Patrón agudo','Patrón antiguo (baja cobertura)',
+        'Sangre · contexto','Agudo · contexto'];
+    const colors=['#65d6ff','#ffe75d','#ff6477','#63e6ad','#ffae54','#c8a4ff','#ff9b64','#f6db55'];
     const titles={anatomia:'Anatomía y hemorragia',infarto:'Infarto · Rápido',infarto320:'Infarto · Alta resolución'};
     const names=Object.keys(titles);
     const descriptions={
-        anatomia:'Ventrículos, línea media y sangre',
+        anatomia:'Ventrículos, línea media y sangre con capa de contexto',
         infarto:'192 × 192 · Menor consumo de recursos',
-        infarto320:'320 × 320 · Requiere más tiempo y memoria'
+        infarto320:'320 × 320 · Incluye Agudo · contexto. Mayor consumo'
     };
     function choose(name) {
         if (name==='infarto') cards.infarto320.check.checked=false;
@@ -182,7 +183,7 @@ globalThis.IAWeb=(()=>{
             worker.onerror=()=>finish(Error('No se pudo ejecutar el motor local. Comprueba la instalación del visor.'));
             worker.onmessage=({data:m})=>{
                 if (m.error) return finish(Error(m.error));
-                if (m.masks) return finish(null,m.masks);
+                if (m.masks) return finish(null,m);
                 timeout();
                 tick(m.done);
             };
@@ -204,14 +205,14 @@ globalThis.IAWeb=(()=>{
             const volume=await IACore.forSide(side).prepare(series,geo,stroke,signal);
             const wasm=await IAWebStore.load(IARuntime,signal);
             const model=await IAWebStore.load(spec,signal);
-            const m=await runWorker({volume,wasm,model,stroke,side,thresholds:spec.thresholds},signal,n=>{
+            const {masks:m,extra}=await runWorker({volume,wasm,model,stroke,side,thresholds:spec.thresholds},signal,n=>{
                 progress(i*count+n,count*jobs.length);
                 status(titles[name]+' · Corte '+n+' de '+count);
             });
             if (m.length!==count*side*side) throw Error('Dimensiones de salida incorrectas.');
             // Cada red conserva su cuadrícula nativa hasta volver al píxel DICOM.
             layers[stroke?'infarto':'anatomia']={
-                data:m,side,axis:Uint16Array.from({length:512},(_,i)=>Math.round(i*(side-1)/511))
+                data:m,side,extra,axis:Uint16Array.from({length:512},(_,i)=>Math.round(i*(side-1)/511))
             };
         }
         signal.throwIfAborted();
@@ -237,16 +238,27 @@ globalThis.IAWeb=(()=>{
             (infarto?' · Infarto '+infarto.side+' × '+infarto.side:'');
         el('Hide').textContent='Ocultar capas';
         el('Layers').replaceChildren();
+        const extra=(anatomia?.extra||0)|(infarto?.extra||0);
+        const boxes=[];
+        const alternatives={2:6,6:2,4:7,7:4};
         labels.forEach((label,i)=>{
-            if (i<3?!anatomia:!infarto) return;
+            if (i<6 ? (i<3?!anatomia:!infarto) : !(extra&(1<<i))) return;
             const row=document.createElement('label'), check=document.createElement('input');
             check.type='checkbox';
+            boxes[i]=check;
             check.checked=!!(r.bits&(1<<i));
             row.style.color=check.style.accentColor=colors[i];
             row.append(check,label);
             el('Layers').append(row);
             check.onchange=()=>{
-                if (check.checked) r.bits|=1<<i;
+                if (check.checked) {
+                    const other=alternatives[i];
+                    if(boxes[other]) {
+                        boxes[other].checked=false;
+                        r.bits&=~(1<<other);
+                    }
+                    r.bits|=1<<i;
+                }
                 else r.bits&=~(1<<i);
                 update();
             };
@@ -317,7 +329,7 @@ globalThis.IAWeb=(()=>{
                 if (!code) continue;
                 const p=(y*512+x)*4;
                 let count=0,red=0,green=0,blue=0;
-                for(let i=0;i<6;i++) if (code&(1<<i)) {
+                for(let i=0;i<labels.length;i++) if (code&(1<<i)) {
                     red+=palette[i][0]; green+=palette[i][1]; blue+=palette[i][2]; count++;
                 }
                 img.data[p]=red/count; img.data[p+1]=green/count; img.data[p+2]=blue/count; img.data[p+3]=145;

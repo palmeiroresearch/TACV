@@ -81,7 +81,7 @@ mismo camino validado que una ROI dibujada a mano.
 
 ## Lectura con IA · Laboratorio opcional
 
-**Versión web experimental 1.13.0. Solo investigación no comercial con datos
+**Versión web experimental 1.14.0. Solo investigación no comercial con datos
 anonimizados.** Puede señalar regiones sanas y omitir lesiones. No usar para
 asistencia, triaje, diagnóstico, descarte ni informes. No hay validación clínica externa.
 
@@ -92,7 +92,7 @@ asistencia, triaje, diagnóstico, descarte ni informes. No hay validación clín
    Elige **Infarto · Rápido** (192 × 192) o **Infarto · Alta resolución**
    (320 × 320). Puedes instalar ambos y ejecutar uno cada vez junto con
    anatomía. Al recargar con ambos instalados se selecciona el rápido.
-   Las instalaciones de la versión 1.12.0 siguen siendo válidas.
+   Siguen siendo válidas las redes instaladas en 1.12.0 y 1.13.0.
    El motor compartido ocupa 12 MB y cada red 89 MB. Los bloques completos
    se conservan si se corta la conexión. Espera a que figure como instalado.
 3. Para otro equipo, pulsa **Guardar paquete** e **Importar** en la misma
@@ -100,6 +100,11 @@ asistencia, triaje, diagnóstico, descarte ni informes. No hay validación clín
    motor instalado también se admite el ONNX exacto de la versión. El visor
    comprueba tamaño y SHA-256. No admite modelos arbitrarios.
 4. Confirma que la serie cumple los requisitos y pulsa **Analizar serie**.
+   Para comparar contornos alterna **Sangre** y **Sangre · contexto**, o bien
+   **Patrón agudo** y **Agudo · contexto** con la red de alta resolución.
+   Las variantes de contexto están desmarcadas inicialmente. La nueva capa
+   de sangre revisa solo cortes ya marcados. El patrón agudo puede omitir
+   más área anotada. No establece antigüedad ni excluye isquemia.
    Elige capas por color y pulsa números de corte. Los colores se mezclan
    cuando se superponen. Solo se dibujan en la vista axial. Se borran al
    cambiar de serie y se excluyen de mediciones e informes. La lectura se

@@ -2,7 +2,7 @@
 
 **Solo para investigación no comercial. No usar en asistencia, triaje, diagnóstico, descarte, tratamiento ni informes clínicos.** El sistema puede pasar por alto lesiones o señalar regiones sanas. Los especialistas de anatomía e infarto se entrenaron por separado y se presentan como capas independientes. No hubo validación clínica externa, evaluación en el hospital ni prueba prospectiva de la combinación.
 
-Versión web experimental 1.13.0
+Versión web experimental 1.14.0
 Solo con estudios anonimizados. No usar para asistencia clínica.
 El motor ONNX Runtime Web 1.23.2 (MIT, Microsoft) ejecuta en CPU las redes
 convertidas a ONNX FP32. La app dibuja resultados de 192 × 192 o 320 × 320 reescalados
@@ -34,6 +34,18 @@ Partimos de la red rápida y la ajustamos a 320 × 320 durante 18 épocas sobre 
 | Patrón antiguo | 0,117 / 0,149 | 6,9 % / 8,1 % | 78 / 16 |
 
 La alta resolución redujo las marcas en los 953 cortes sin infarto visible anotado, con menor cobertura del área de infarto visible. La precisión por píxel pasó de 59,1 % a 66,0 %. Ambas redes tuvieron alguna intersección con el patrón antiguo solo en 12 de 27 casos. La comparación es interna y reutiliza la partición de estudios de trabajos anteriores. No establece la edad de una lesión ni permite descartar isquemia temprana.
+
+## Capas opcionales de contexto (1.14.0)
+
+Cada capa usa 135 árboles ajustados por gradiente sobre las puntuaciones de una red congelada, densidades en cortes vecinos y medidas locales a tres escalas. Se distribuyen con el visor y requieren la red correspondiente. La red rápida de infarto no tiene esta segunda etapa. Se mantienen los resultados originales. Activar una variante de contexto desactiva su equivalente original. Las variantes son predicciones independientes, por lo que no tienen que estar contenidas en la máscara verde de infarto visible.
+
+Comparación interna con los mismos estudios de prueba ya usados anteriormente. Los valores se presentan en orden original y contexto. Los intervalos exploratorios del cambio de Dice global usan remuestreo por serie. Una mejor coincidencia media no garantiza una mejora en cada paciente.
+
+- Sangre, 39 series BHSD con referencias de BleedScene3D. El Dice global pasó de 0,695 a 0,731 (IC 95 % del cambio de +0,019 a +0,058), la cobertura de 63,5 % a 72,4 % y la precisión por píxel de 76,7 % a 73,8 %. Se marcaron 40 de 659 cortes negativos frente a 44. En cortes con 1 a 100 píxeles positivos a 192 × 192, se cubrió el 37,1 % del área anotada frente al 30,2 %. Este subgrupo describe área por corte, no volumen de una hemorragia. La variante solo puede modificar cortes previamente marcados y puede suprimir marcas pequeñas.
+- Agudo, 52 series AISD. El Dice global pasó de 0,608 a 0,627 (IC 95 % del cambio de −0,022 a +0,075), la cobertura bajó de 66,1 % a 59,4 % y la precisión por píxel subió de 56,3 % a 66,4 %. Las marcas en cortes negativos bajaron de 127 a 94 de 1.036. Hubo intersección con la referencia en 340 de 470 cortes positivos frente a 345. Se recuperó el 23,9 % del área de aspecto borroso frente al 22,3 %. La apariencia borrosa no identifica el tiempo desde el inicio de síntomas.
+- Antiguo. Se conserva la versión original. El candidato adicional pasó de 16 a 29 cortes negativos marcados y no se distribuye como capa.
+
+El motor no ha demostrado capacidad para detectar isquemia hiperaguda invisible. Estos datos no permiten validar el uso clínico ni descartar lesiones.
 
 ## Desviación y auditoría
 

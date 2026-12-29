@@ -102,7 +102,7 @@ async function build() {
     copyFile('js/dicom.worker.js',           'js/dicom.worker.js');
     copyFile('js/tv-worker.js',              'js/tv-worker.js');
     copyFile('js/detect-worker.js',          'js/detect-worker.js');
-    for (const file of ['js/ia-core.js','js/ia-onnx-worker.js','models/especialistas.txt','models/LICENSE-BleedScene3D.txt']) copyFile(file,file);
+    for (const file of ['js/ia-core.js','js/ia-onnx-worker.js','js/ia-contexto.js','js/ia-ajustes.js','models/especialistas.txt','models/LICENSE-BleedScene3D.txt']) copyFile(file,file);
     for (const dir of ['lib/ort','models/web']) fs.cpSync(path.join(ROOT,dir),path.join(DIST,dir),{recursive:true});
     for (const file of ['js/ia-worker.js','js/ia-engine.js','js/ia-unet.wasm',
         'models/ct-ich-02.tacvia','models/LICENSE.txt','models/README.txt']) copyFile(file,file);

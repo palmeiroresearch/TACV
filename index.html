@@ -41,6 +41,8 @@
     <details><summary>Compatibilidad, resultados y licencias</summary>
         <p>TC craneal axial original sin contraste, 10–80 cortes de 512 × 512, píxel cuadrado de 0,3–0,85 mm y separación regular de 2–8 mm. Los metadatos no garantizan que la serie sea apta. Requiere WebAssembly SIMD, almacenamiento local y memoria disponible.</p>
         <p>Sin validación clínica externa. En 52 estudios AISD, el Dice global de infarto visible fue 0,648 en modo rápido y 0,677 en alta resolución. La cobertura del área anotada bajó de 71,6 % a 69,4 %. Ambas versiones omitieron más del 90 % del área de patrón antiguo. Las marcas no establecen antigüedad ni descartan isquemia temprana.</p>
+        <p>La capa opcional «Sangre · contexto» revisa los contornos solo en cortes ya marcados por la red. En 39 estudios de prueba cubrió más área anotada, con menor precisión por píxel. Alterna las dos capas de sangre para comparar.</p>
+        <p>«Agudo · contexto» requiere Infarto de alta resolución. En 52 series marcó menos cortes negativos pero omitió más área aguda anotada. Los modelos de contexto son experimentales y sus resultados no determinan la hora de inicio de una lesión.</p>
         <p>Redes TACV entrenadas con BHSD, BleedScene3D (A. P. Sanner y cols., CC BY-NC-SA 4.0) y AISD (Liang y cols., MICCAI 2021). <a href="./models/especialistas.txt" target="_blank" rel="noopener">Método y créditos</a> · <a href="./models/LICENSE-BleedScene3D.txt" target="_blank" rel="noopener">Licencia</a></p>
     </details>
     <section>
