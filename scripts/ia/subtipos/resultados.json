@@ -1,0 +1,187 @@
+{
+  "entrenamiento": {
+    "series": 138,
+    "pacientes": 137,
+    "componentes": 1571,
+    "positivos": [
+      44,
+      412,
+      354,
+      254,
+      135
+    ],
+    "orden": [
+      "epidural",
+      "intraparenquimatosa",
+      "intraventricular",
+      "subaracnoidea",
+      "subdural"
+    ],
+    "pacientes_con_propuesta": [
+      11,
+      78,
+      57,
+      43,
+      29
+    ]
+  },
+  "validacion": {
+    "series": 10,
+    "pacientes": 10,
+    "componentes": 174,
+    "clases": {
+      "epidural": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 2,
+        "tn": 8,
+        "localizados": 0,
+        "sensibilidad": 0.0,
+        "vpp": null,
+        "f1": 0.0,
+        "con_propuesta": 2,
+        "umbral": 0.85,
+        "auc": 0.6875,
+        "ap": 0.3666666666666667
+      },
+      "intraparenquimatosa": {
+        "tp": 5,
+        "fp": 0,
+        "fn": 1,
+        "tn": 4,
+        "localizados": 4,
+        "sensibilidad": 0.8333333333333334,
+        "vpp": 1.0,
+        "f1": 0.9090909090909091,
+        "con_propuesta": 5,
+        "umbral": 0.85,
+        "auc": 1.0,
+        "ap": 1.0
+      },
+      "intraventricular": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "tn": 7,
+        "localizados": 2,
+        "sensibilidad": 1.0,
+        "vpp": 1.0,
+        "f1": 1.0,
+        "con_propuesta": 2,
+        "umbral": 0.85,
+        "auc": 1.0,
+        "ap": 1.0
+      },
+      "subaracnoidea": {
+        "tp": 4,
+        "fp": 1,
+        "fn": 1,
+        "tn": 4,
+        "localizados": 3,
+        "sensibilidad": 0.8,
+        "vpp": 0.8,
+        "f1": 0.8,
+        "con_propuesta": 4,
+        "umbral": 0.45,
+        "auc": 0.8400000000000001,
+        "ap": 0.885
+      },
+      "subdural": {
+        "tp": 3,
+        "fp": 2,
+        "fn": 0,
+        "tn": 5,
+        "localizados": 2,
+        "sensibilidad": 1.0,
+        "vpp": 0.6,
+        "f1": 0.75,
+        "con_propuesta": 3,
+        "umbral": 0.25,
+        "auc": 0.8571428571428572,
+        "ap": 0.7555555555555555
+      }
+    }
+  },
+  "prueba": {
+    "series": 39,
+    "pacientes": 39,
+    "componentes": 749,
+    "clases": {
+      "epidural": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 4,
+        "tn": 35,
+        "localizados": 0,
+        "sensibilidad": 0.0,
+        "vpp": null,
+        "f1": 0.0,
+        "con_propuesta": 4,
+        "umbral": 0.85,
+        "auc": 0.7,
+        "ap": 0.18235930735930733
+      },
+      "intraparenquimatosa": {
+        "tp": 22,
+        "fp": 1,
+        "fn": 7,
+        "tn": 9,
+        "localizados": 22,
+        "sensibilidad": 0.7586206896551724,
+        "vpp": 0.9565217391304348,
+        "f1": 0.8461538461538461,
+        "con_propuesta": 28,
+        "umbral": 0.85,
+        "auc": 0.9224137931034485,
+        "ap": 0.9747008954193264
+      },
+      "intraventricular": {
+        "tp": 21,
+        "fp": 0,
+        "fn": 5,
+        "tn": 13,
+        "localizados": 21,
+        "sensibilidad": 0.8076923076923077,
+        "vpp": 1.0,
+        "f1": 0.8936170212765957,
+        "con_propuesta": 25,
+        "umbral": 0.85,
+        "auc": 0.9526627218934911,
+        "ap": 0.979726703390386
+      },
+      "subaracnoidea": {
+        "tp": 10,
+        "fp": 7,
+        "fn": 9,
+        "tn": 13,
+        "localizados": 7,
+        "sensibilidad": 0.5263157894736842,
+        "vpp": 0.5882352941176471,
+        "f1": 0.5555555555555556,
+        "con_propuesta": 12,
+        "umbral": 0.45,
+        "auc": 0.6328947368421052,
+        "ap": 0.6527868971380383
+      },
+      "subdural": {
+        "tp": 8,
+        "fp": 5,
+        "fn": 6,
+        "tn": 20,
+        "localizados": 7,
+        "sensibilidad": 0.5714285714285714,
+        "vpp": 0.6153846153846154,
+        "f1": 0.5925925925925926,
+        "con_propuesta": 9,
+        "umbral": 0.25,
+        "auc": 0.7042857142857142,
+        "ap": 0.6899864337834262
+      }
+    }
+  },
+  "comparacion_js": {
+    "componentes": 2494,
+    "error_maximo": 2.979958246829284e-08,
+    "decisiones_distintas": 0
+  }
+}
