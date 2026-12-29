@@ -68,26 +68,28 @@ async function run(){
     await shot('models');
     assert.equal(requests,0);
     const download=i=>ev('brainModels.children['+i+'].querySelector("button").click()');
-    await download(0);
-    await until('brainProgress.value>=29000000');
-    await ev('brainCancel.click()');
-    await until('brainCancel.hidden && brainModels.innerText.includes("Reanudar")');
-    await download(0);
-    await until('brainCancel.hidden && brainModels.children[0].querySelector("input").checked');
-    await download(1);
-    await until('brainCancel.hidden && brainModels.children[1].querySelector("input").checked');
-    assert.ok(requests<=14);
-    if(high) {
-        const before=requests;
-        await download(2);
-        await until('brainCancel.hidden && brainStatus.innerText.includes("alterado") && brainModels.children[2].innerText.includes("Reanudar")');
-        assert.equal(requests-before,3);
-        await download(2);
-        await until('brainCancel.hidden && brainModels.children[2].querySelector("input").checked');
-        assert.equal(await ev('brainModels.children[1].querySelector("input").checked'),false);
-        assert.equal(requests-before,7);
+    if(!process.env.IA_MANUAL_ONLY) {
+        await download(0);
+        await until('brainProgress.value>=29000000');
+        await ev('brainCancel.click()');
+        await until('brainCancel.hidden && brainModels.innerText.includes("Reanudar")');
+        await download(0);
+        await until('brainCancel.hidden && brainModels.children[0].querySelector("input").checked');
+        await download(1);
+        await until('brainCancel.hidden && brainModels.children[1].querySelector("input").checked');
+        assert.ok(requests<=14);
+        if(high) {
+            const before=requests;
+            await download(2);
+            await until('brainCancel.hidden && brainStatus.innerText.includes("alterado") && brainModels.children[2].innerText.includes("Reanudar")');
+            assert.equal(requests-before,3);
+            await download(2);
+            await until('brainCancel.hidden && brainModels.children[2].querySelector("input").checked');
+            assert.equal(await ev('brainModels.children[1].querySelector("input").checked'),false);
+            assert.equal(requests-before,7);
+        }
+        console.log('Descarga opcional, pausa y reanudación OK',requests);
     }
-    console.log('Descarga opcional, pausa y reanudación OK',requests);
     await c.enviar('Network.enable');
     await c.enviar('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
     await c.enviar('Page.reload');
@@ -97,6 +99,23 @@ async function run(){
     await wait(1800);
     await ev('btnIA.click()');
     console.log(await ev('brainSeries.textContent'),c.errores.slice(-2));
+    if(process.env.IA_MANUAL_ONLY) {
+        assert.equal(requests,0);
+        assert.ok(await ev('!openAspects.disabled && brainConfirm.disabled && brainRun.disabled'));
+        assert.ok(await ev('brainAspects.innerText.includes("Solo revisión manual")'));
+        await ev('openAspects.click();asp.querySelector("[data-side=L]").click()');
+        assert.ok(await ev('!aspWarning.hidden && aspWorkspace.hidden && !aspConsent.checked'));
+        // Prueba de controles, sin interpretación ni envío de imágenes.
+        await ev('aspConsent.click();asp.querySelector("[data-side=L]").click()');
+        await until('!aspWorkspace.hidden || !aspIntroMsg.innerText.includes("Buscando")');
+        assert.equal(await ev('aspWorkspace.hidden'),false,await ev('aspIntroMsg.innerText'));
+        await ev('aspConfirm.click();aspRegions.children[7].click();aspConfirm.click()');
+        assert.ok(await ev('aspAI.disabled && !aspVotes.children[0].disabled'));
+        assert.equal(requests,0);
+        assert.deepEqual(c.errores,[]);
+        console.log('ASPECTS manual sin modelos con IA bloqueada OK');
+        return;
+    }
     if(process.env.IA_ASPECTS) return require('./helpers/aspects.cjs')({ev,until,shot,c,high});
     await until('brainModels.children[1].querySelector("input").checked && !brainConfirm.disabled');
     if(high) {

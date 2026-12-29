@@ -81,6 +81,8 @@ const DicomBridge = {
             sopInstanceUID:   s('x00080018') || '',
             modality:         s('x00080060') || '',
             contrastAgentPresent: !!s('x00180010'),
+            // Cero explícito no es lo mismo que ausencia de la etiqueta.
+            contrastVolume: s('x00181041')?.trim() ? Number(s('x00181041')) : null,
             bodyPart: (s('x00180015') || '').toUpperCase(),
             rescaleType: (s('x00281054') || '').toUpperCase(),
             imageType: (s('x00080008') || '').toUpperCase(),

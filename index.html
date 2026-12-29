@@ -38,6 +38,7 @@
     <button id="aspExit" aria-label="Cerrar revisión">Cerrar ×</button>
   </header>
   <p class="notice">Solo investigación. El atlas es aproximado. Ninguna marca determina el diagnóstico ni descarta isquemia.</p>
+  <p class="notice" id="aspWarning" hidden></p>
   <section id="aspIntro">
     <h3>Antes de empezar</h3>
     <p>Elige el lado del paciente. Comprueba los dos niveles y recorre los cortes adyacentes. Puedes leer a ciegas y revelar la IA después. Cada hemisferio tiene su propia lectura.</p>
@@ -90,6 +91,7 @@
     <p class="caution">Experimental · Solo investigación no comercial. Puede omitir lesiones y marcar tejido sano. No usar para diagnóstico, triaje ni decisiones clínicas.</p>
     <p>Análisis local. Descarga o importa un paquete <b>.tacvweb</b>. Motor compartido de 12 MB. Puedes combinar anatomía con una sola versión de infarto.</p>
     <button id="openAspects" disabled>ASPECTS · Revisión guiada</button>
+    <p id="brainAspects" role="status"></p>
     <div id="brainModels"></div>
     <input id="brainFile" type="file" accept=".tacvweb,.onnx" hidden>
     <details><summary>Compatibilidad, resultados y licencias</summary>

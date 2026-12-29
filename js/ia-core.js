@@ -5,7 +5,11 @@ globalThis.IACore = (function forSide(N) {
     const area=N*N;
     const clamp = (v,a,b) => Math.max(a, Math.min(v,b));
     const vector = (v,n) => v?.length === n && v.every(Number.isFinite);
-    function inspect(series) {
+    function inspect(series) { return check(series,false); }
+    // Revisión por plano. Nunca se entrega esta geometría al worker de IA.
+    function inspectManual(series) { return check(series,true); }
+    function check(series,manual) {
+        let uncertain=false,tilted=false;
         if (!series?.length) throw Error('Abre una serie DICOM para analizarla.');
         if (series.length<10 || series.length>80) throw Error('Se requieren entre 10 y 80 cortes.');
         const ref=series[0], seen=new Set();
@@ -14,8 +18,15 @@ globalThis.IACore = (function forSide(N) {
                 f.rows!==512 || f.cols!==512 || f.bitsAllocated!==16 || f.pixelData?.length!==512*512 ||
                 f.localizer || /LOCALIZER|SCOUT|DERIVED|MIP|ANGIO/.test(f.imageType))
                 throw Error('Se requiere TC axial original de 512 × 512 y 16 bits.');
-            if (f.contrastAgentPresent || (f.bodyPart && !['HEAD','BRAIN','SKULL','CRANIUM'].includes(f.bodyPart)))
-                throw Error('Solo se admite TC de cráneo sin contraste.');
+            if (f.bodyPart && !['HEAD','BRAIN','SKULL','CRANIUM'].includes(f.bodyPart))
+                throw Error('La región DICOM no corresponde a una TC de cráneo.');
+            if (f.contrastVolume!=null && f.contrastVolume!==0)
+                throw Error('Volumen de contraste positivo o inválido. Solo se admite TC sin contraste.');
+            if (f.contrastAgentPresent) {
+                if (f.contrastVolume!==0) throw Error('DICOM indica un agente de contraste. Solo se admite TC sin contraste.');
+                if (!manual) throw Error('Agente de contraste con volumen 0 ml. No se puede verificar la ausencia de contraste.');
+                uncertain=true;
+            }
             if (!f.studyInstanceUID || !f.seriesInstanceUID || !f.sopInstanceUID || seen.has(f.sopInstanceUID) ||
                 ['studyInstanceUID','seriesInstanceUID','frameOfReferenceUID','patientID','patientName','patientDOB']
                     .some(k=>f[k]!==ref[k])) throw Error('Hay identificadores ausentes, repetidos o de series distintas.');
@@ -26,17 +37,33 @@ globalThis.IACore = (function forSide(N) {
             const p=f.imagePosition, a=f.imageOrientation, s=f.pixelSpacing;
             if (!vector(s,2) || s.some((v,j)=>v<.3 || v>.85 || Math.abs(v-ref.pixelSpacing[j])>.001) ||
                 Math.abs(s[0]-s[1])>.001) throw Error('El píxel debe ser cuadrado, entre 0,3 y 0,85 mm.');
-            if (!vector(p,3) || !vector(a,6) || a.some((v,j)=>Math.abs(v-ref.imageOrientation[j])>.0001 ||
-                Math.abs(Math.abs(v)-(j===0||j===4?1:0))>.001) ||
-                Math.hypot(p[0]-ref.imagePosition[0],p[1]-ref.imagePosition[1])>.5)
-                throw Error('Falta geometría axial válida o hay inclinación o desplazamiento entre cortes.');
+            if (!vector(p,3) || !vector(a,6) ||
+                a.some((v,j)=>Math.abs(v-ref.imageOrientation[j])>.0001))
+                throw Error('Falta geometría axial válida o cambia la orientación entre cortes.');
+            const drift=Math.hypot(p[0]-ref.imagePosition[0],p[1]-ref.imagePosition[1]);
+            if (a.some((v,j)=>Math.abs(Math.abs(v)-(j===0||j===4?1:0))>.001) || drift>.5) {
+                // Solo rotación en torno al eje izquierda-derecha. No se
+                // interpolan cortes entre sí ni se transfieren sondas entre niveles.
+                if (!manual || drift>2 || Math.abs(Math.abs(a[0])-1)>.001 ||
+                    Math.max(Math.abs(a[1]),Math.abs(a[2]),Math.abs(a[3]))>.001 ||
+                    Math.abs(Math.hypot(a[4],a[5])-1)>.001 || Math.abs(a[5])>Math.sin(Math.PI/18))
+                    throw Error('Inclinación o desplazamiento entre cortes incompatible.');
+                tilted=true;
+            }
             return i;
         }).sort((i,j)=>series[i].imagePosition[2]-series[j].imagePosition[2]);
-        const steps=order.slice(1).map((i,j)=>series[i].imagePosition[2]-series[order[j]].imagePosition[2]);
+        const [, , , , cy,cz]=ref.imageOrientation;
+        const steps=order.slice(1).map((i,j)=>{
+            const a=series[i].imagePosition,b=series[order[j]].imagePosition;
+            const dz=a[2]-b[2];
+            return tilted ? Math.sign(cy)*(cy*dz-cz*(a[1]-b[1])) : dz;
+        });
         const dz=steps.reduce((a,b)=>a+b)/steps.length;
         if (dz<1.999 || dz>8.001 || steps.some(d=>Math.abs(d-dz)>.03*dz))
             throw Error('Se requiere separación regular de 2 a 8 mm. Revisa cortes ausentes o duplicados.');
-        return {order, flipX:ref.imageOrientation[0]<0,flipY:ref.imageOrientation[4]<0};
+        const geo={order, flipX:ref.imageOrientation[0]<0,flipY:ref.imageOrientation[4]<0};
+        if (manual) Object.assign(geo,{spacing:dz,uncertain,tilted,manualOnly:uncertain||tilted});
+        return geo;
     }
     const f32=Math.fround, scale=f32(2.55);
     const axis=Array.from({length:N},(_,i)=>i*511/(N-1));
@@ -135,5 +162,5 @@ globalThis.IACore = (function forSide(N) {
         const score=features.reduce((sum,x,i)=>sum+(x-center[i])/scale[i]*weights[i+1],weights[0]);
         return 1/(1+Math.exp(-score))>=threshold;
     }
-    return {inspect,prepare,input,mask,area,forSide,shift:N===192?shift:undefined};
+    return {inspect,inspectManual,prepare,input,mask,area,forSide,shift:N===192?shift:undefined};
 })(192);
