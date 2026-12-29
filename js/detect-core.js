@@ -1225,7 +1225,19 @@ const DetectCore = {
 
     aspectsProbe(frame, seed, midline, threshold = {}, opts = {}) {
         const o = { ...this.DEFAULTS, ...opts };
-        const [rs, cs] = frame.pixelSpacing || [1, 1];
+        const [rs, cs] = frame.pixelSpacing || [];
+        const a0=midline?.anterior, b0=midline?.posterior;
+        if (![rs,cs].every(v=>Number.isFinite(v)&&v>0) ||
+            ![seed?.x,seed?.y,a0?.x,a0?.y,b0?.x,b0?.y].every(Number.isFinite) ||
+            Math.hypot((a0.x-b0.x)*cs,(a0.y-b0.y)*rs)<1)
+            throw Error('Comprueba el espaciado y la línea media.');
+        if(frame.rescaleSlopeMissing || frame.rescaleInterceptMissing ||
+            !Number.isFinite(frame.rescaleSlope) || frame.rescaleSlope<=0 ||
+            !Number.isFinite(frame.rescaleIntercept) || (frame.rescaleType && frame.rescaleType!=='HU'))
+            throw Error('Falta calibración en UH.');
+        const reflected=ResearchCore.reflectPointOverLine(seed,a0,b0,frame.pixelSpacing);
+        if(Math.hypot((seed.x-reflected.x)*cs,(seed.y-reflected.y)*rs)<2*o.probeRadiusMm)
+            throw Error('Las sondas se solapan. Aléjala de la línea media.');
         const rx = o.probeRadiusMm / cs;
         const ry = o.probeRadiusMm / rs;
 
@@ -1245,6 +1257,8 @@ const DetectCore = {
             inside: (x, y) => ResearchCore.pointInPolygon(x + 0.5, y + 0.5, poly),
         });
 
+        if ([...probe,...mirror].some(p=>p.x<0||p.y<0||p.x>frame.cols||p.y>frame.rows))
+            throw Error('La sonda o su espejo sale del campo de imagen.');
         const a = measure(probe);
         const b = measure(mirror);
 

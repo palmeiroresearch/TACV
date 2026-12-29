@@ -182,3 +182,16 @@ test('sin línea media no hay confirmación posible', () => {
     assert.equal(Detector.isMidlineConfirmed(3), false);
     assert.equal(Detector.confirmMidline(3), false);
 });
+
+test('Las sondas de asimetría no producen puntuación ASPECTS ni eligen por número de corte',()=>{
+    const { Detector,MeasurementStore }=montar();
+    const m={type:'aspects_probe',regionId:'C',flagged:false,deltaHu:-1};
+    MeasurementStore.add(20,m);
+    assert.equal(Detector.aspectsScore().score,null);
+    MeasurementStore.add(1,{...m,flagged:true,deltaHu:-6});
+    for(const r of Detector.ASPECTS_REGIONS.slice(1)) MeasurementStore.add(2,{...m,regionId:r.id});
+    const state=Detector.aspectsScore();
+    assert.equal(state.regions[0].probe.sliceIndex,1);
+    assert.equal(state.score,null);
+    assert.equal(state.complete,false);
+});

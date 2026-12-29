@@ -9,7 +9,7 @@
    - Message: SKIP_WAITING para activar update aprobado por usuario
    ============================================================ */
 
-const CACHE_VERSION = 'v1.14.0';
+const CACHE_VERSION = 'v1.15.0';
 const CACHE_NAME    = `tac-viewer-${CACHE_VERSION}`;
 
 /* ── Modo investigación: congelación de actualizaciones ──────
@@ -73,6 +73,11 @@ const ASSETS = [
     './js/ia-core.js',
     './js/ia-web-store.js',
     './js/ia-web.js',
+    './css/aspects.css',
+    './js/aspects-atlas.js',
+    './js/aspects-core.js',
+    './js/aspects-model.js',
+    './js/aspects.js',
     './css/ia-web.css',
     './js/ia-onnx-worker.js',
     './js/ia-contexto.js',

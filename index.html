@@ -19,6 +19,7 @@
     <link rel="stylesheet" href="css/pacs.css">
     <link rel="stylesheet" href="css/ia.css">
     <link rel="stylesheet" href="css/ia-web.css">
+    <link rel="stylesheet" href="css/aspects.css">
 </head>
 <body class="dark-mode" data-tool="pointer">
 
@@ -31,11 +32,64 @@
     </div>
 </div>
 
+<dialog id="asp" aria-labelledby="aspTitle">
+  <header>
+    <div><small>TACV &nbsp; / &nbsp; REVISIÓN EXPERIMENTAL</small><h2 id="aspTitle">ASPECTS <span>· Territorio de la ACM</span></h2></div>
+    <button id="aspExit" aria-label="Cerrar revisión">Cerrar ×</button>
+  </header>
+  <p class="notice">Solo investigación. El atlas es aproximado. Ninguna marca determina el diagnóstico ni descarta isquemia.</p>
+  <section id="aspIntro">
+    <h3>Antes de empezar</h3>
+    <p>Elige el lado del paciente. Comprueba los dos niveles y recorre los cortes adyacentes. Puedes leer a ciegas y revelar la IA después. Cada hemisferio tiene su propia lectura.</p>
+    <label><input id="aspConsent" type="checkbox"> Confirmo que es una TC craneal anonimizada, sin contraste y con orientación correcta.</label>
+    <div class="pair"><button data-side="R">Derecho</button><button data-side="L">Izquierdo</button></div>
+    <p id="aspIntroMsg" role="status"></p>
+  </section>
+  <div id="aspWorkspace" hidden>
+    <section class="scan">
+      <div class="bar"><b id="aspSlice"></b><select id="aspWindow" aria-label="Ventana"><option value="80">Cerebro · 40 / 80</option><option value="40">Ictus · 35 / 40</option><option value="180">Amplia · 50 / 180</option></select></div>
+      <div class="film">
+        <canvas id="aspCanvas" width="512" height="512" aria-label="Corte axial. Toca la región seleccionada para medir UH"></canvas>
+        <b id="aspRight">D</b><b id="aspLeft">I</b>
+      </div>
+      <div class="bar"><button id="aspPrevSlice" aria-label="Corte inferior">−</button><input id="aspRange" type="range" min="0" aria-label="Corte de inferior a superior"><button id="aspNextSlice" aria-label="Corte superior">+</button></div>
+      <div class="bar"><label><input type="checkbox" id="aspOverlay" checked> Atlas</label><button id="aspHome">Volver al nivel</button><button id="aspUse">Usar este corte</button></div>
+    </section>
+    <section class="review">
+      <div class="bar"><b id="aspSide"></b><button id="aspSwitch">Cambiar lado</button></div>
+      <div id="aspRegions" aria-label="Regiones ASPECTS"></div>
+      <small id="aspStep"></small>
+      <h3 id="aspName"></h3>
+      <p id="aspHint"></p>
+      <details id="aspAdjust"><summary>Ajustar atlas y línea media</summary>
+        <label>Horizontal<input id="aspX" type="range" min="-32" max="32"></label>
+        <label>Vertical<input id="aspY" type="range" min="-32" max="32"></label>
+        <label>Rotación<input id="aspAngle" type="range" min="-25" max="25"></label>
+        <label>Tamaño<input id="aspScale" type="range" min="-20" max="20"></label>
+        <button id="aspReset">Restablecer ajuste</button>
+      </details>
+      <label class="check"><input type="checkbox" id="aspConfirm"> <span id="aspVerify"></span></label>
+      <p id="aspMeasure"></p>
+      <div id="aspVotes" class="pair"><button data-v="0">Conservada</button><button data-v="1">Afectada</button><button data-v="?">Dudosa</button><button data-v="x">No evaluable</button></div>
+      <div class="bar"><button id="aspBack">← Atrás</button><b id="aspCount"></b><button id="aspNext">Siguiente →</button></div>
+      <div class="aid"><button id="aspAI">Revelar IA</button><span id="aspSignal"></span></div>
+      <p id="aspMessage" role="status"></p>
+      <div class="bar"><strong id="aspScore"></strong><button id="aspSummary">Resumen</button></div>
+      <div id="aspReport" hidden><p id="aspConcordance"></p><table><thead><tr><th>Región</th><th>Lectura</th><th>Señal IA</th></tr></thead><tbody id="aspRows"></tbody></table>
+        <button id="aspSave">Guardar CSV local</button></div>
+      <details><summary>Cómo interpretar la revisión</summary>
+        <p>El recuento parte de 10 y resta un punto por región valorada como afectada. Las dudas y las regiones sin revisar lo dejan pendiente. La IA explora señal aguda en dos cortes con Infarto · Alta resolución. No fue entrenada con puntuaciones ASPECTS de expertos. La sonda de 5 mm compara píxeles de 0 a 60 UH y su espejo.</p>
+        <p>Atlas adaptado y remuestreado de Sun y cols., ASPECTS-281, 50–69 años. <a href="https://doi.org/10.6084/m9.figshare.26819290.v1" target="_blank" rel="noopener noreferrer">Fuente</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>. Comprueba los límites anatómicos en cada caso.</p>
+      </details>
+    </section>
+  </div>
+</dialog>
 <dialog id="brainLab" aria-labelledby="brainTitle">
     <header><div><small>TACV &nbsp; / &nbsp; LABORATORIO</small><h2 id="brainTitle">Lectura con IA</h2></div>
         <button id="brainClose" aria-label="Cerrar">×</button></header>
     <p class="caution">Experimental · Solo investigación no comercial. Puede omitir lesiones y marcar tejido sano. No usar para diagnóstico, triaje ni decisiones clínicas.</p>
     <p>Análisis local. Descarga o importa un paquete <b>.tacvweb</b>. Motor compartido de 12 MB. Puedes combinar anatomía con una sola versión de infarto.</p>
+    <button id="openAspects" disabled>ASPECTS · Revisión guiada</button>
     <div id="brainModels"></div>
     <input id="brainFile" type="file" accept=".tacvweb,.onnx" hidden>
     <details><summary>Compatibilidad, resultados y licencias</summary>
@@ -931,6 +985,10 @@
 <script defer src="js/ia-core.js"></script>
 <script defer src="js/ia-web-store.js"></script>
 <script defer src="js/ia-web.js"></script>
+<script defer src="js/aspects-atlas.js"></script>
+<script defer src="js/aspects-core.js"></script>
+<script defer src="js/aspects-model.js"></script>
+<script defer src="js/aspects.js"></script>
 <script defer src="js/ui.js"></script>
 <script defer src="js/app.js"></script>
 </body>

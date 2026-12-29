@@ -209,18 +209,14 @@ const DetectorPanel = {
             <div class="dp-section">
               <div class="dp-section-title">Sondas ASPECTS
                 <span class="dp-dim">${sc.measured}/10 regiones medidas</span></div>
-              ${sc.measured ? `<div class="dp-score">
-                  <span class="dp-score-main">${sc.score ?? '—'}</span>
-                  <span class="dp-score-sub">recuento tipo ASPECTS ·
-                    ${sc.affected} región(es) por encima de umbral
-                    ${sc.complete ? '' : '· incompleto'}</span></div>` : ''}
+              <div class="dp-hint">Última sonda válida por región, sin puntuación.
+                Para puntuar un hemisferio abre IA → ASPECTS.</div>
               <table class="dp-table">
                 <thead><tr><th>Región</th><th>UH</th><th>Espejo</th><th>ΔUH</th><th>z</th><th></th></tr></thead>
                 <tbody>${aspectsRows}</tbody>
               </table>
               <div class="dp-hint">Sonda circular estandarizada de ${n1(DetectCore.DEFAULTS.probeRadiusMm)} mm
-                de radio, no segmentación del territorio completo: menos exhaustiva y bastante
-                más reproducible entre lectores.</div>
+                de radio. El resultado describe solo el área muestreada.</div>
             </div>
 
             <div class="dp-section">

@@ -43,6 +43,9 @@ const Detector = {
 
     init() {
         document.getElementById('btnDetector')?.addEventListener('click', () => this.toggleRun());
+        Storage.on('toolChanged', ({ toolId }) => {
+            if (toolId!==TOOL_IDS.ASPECTS_SEED) this.pendingRegion=null;
+        });
         Storage.on('researchModeChanged', ({ active }) => {
             if (active) this.clear('Modo investigación activado: análisis automático descartado.');
         });
@@ -275,6 +278,7 @@ const Detector = {
 
     _generation: 0,
     clear(message) {
+        this.pendingRegion=null;
         this._generation++;
         this._result = null;
         this._overlay = null;
@@ -453,6 +457,7 @@ const Detector = {
             UI.showToast('No disponible en modo investigación', 'warning');
             return;
         }
+        if (!this.ASPECTS_REGIONS.some(r=>r.id===regionId)) return;
         this.pendingRegion = regionId;
         ToolState.setTool(TOOL_IDS.ASPECTS_SEED);
         const r = this.ASPECTS_REGIONS.find(x => x.id === regionId);
@@ -473,7 +478,12 @@ const Detector = {
 
         const threshold = (typeof ResearchMode !== 'undefined')
             ? ResearchMode.getThreshold() : { ...NWU_DEFAULTS };
-        const p = DetectCore.aspectsProbe(f, seed, mid, threshold);
+        if(!this.isMidlineConfirmed(z) || SeriesPanel.getSeries()[z]!==f)
+            return UI.showToast('Confirma la línea media de este corte axial.', 'warning');
+        let p;
+        try { p=DetectCore.aspectsProbe(f,seed,mid,threshold); }
+        catch(e) { return UI.showToast(e.message,'warning'); }
+        if(!Number.isFinite(p.deltaHu)) return UI.showToast('Faltan píxeles medibles.', 'warning');
 
         const region = this.ASPECTS_REGIONS.find(x => x.id === regionId);
         MeasurementStore.add(z, {
@@ -503,17 +513,20 @@ const Detector = {
             .sort((a, b) => a.sliceIndex - b.sliceIndex);
     },
 
-    /** Recuento tipo ASPECTS: regiones marcadas sobre 10. */
+    /** Una sonda cuantifica una muestra. Solo el lector puntúa en el modo guiado. */
     aspectsScore() {
         const probes = this.getProbes();
         const byRegion = new Map();
-        for (const p of probes) if (p.regionId) byRegion.set(p.regionId, p);
+        for (const p of probes) {
+            if(!this.ASPECTS_REGIONS.some(r=>r.id===p.regionId) || !Number.isFinite(p.deltaHu)) continue;
+            if(!byRegion.has(p.regionId) || byRegion.get(p.regionId).id<p.id) byRegion.set(p.regionId,p);
+        }
         const measured = byRegion.size;
         const affected = [...byRegion.values()].filter(p => p.flagged).length;
         return {
             measured, affected,
-            score: measured ? 10 - affected : null,
-            complete: measured === 10,
+            score: null,
+            complete: false,
             regions: this.ASPECTS_REGIONS.map(r => ({ ...r, probe: byRegion.get(r.id) || null })),
         };
     },

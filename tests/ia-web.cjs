@@ -97,6 +97,7 @@ async function run(){
     await wait(1800);
     await ev('btnIA.click()');
     console.log(await ev('brainSeries.textContent'),c.errores.slice(-2));
+    if(process.env.IA_ASPECTS) return require('./helpers/aspects.cjs')({ev,until,shot,c,high});
     await until('brainModels.children[1].querySelector("input").checked && !brainConfirm.disabled');
     if(high) {
         await until('!brainModels.children[2].querySelector("input").disabled');

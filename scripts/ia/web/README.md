@@ -103,3 +103,12 @@ scripts/ia/refinamiento en la rama investigacion/fase2. Se necesitan las
 variables opcionales IA_BHSD (carpeta privada de la auditoría) e IA_ACUTE
 (máscara binaria externa de patrón agudo). Los estudios y sus resultados
 individuales nunca van al repositorio.
+
+## Comprobación de ASPECTS en 1.15.0
+
+Con el mismo entorno y la misma serie pública, definir IA_ASPECTS=1 para
+probar la revisión manual con IA_MASK_320 sin definir. Repetir con la variable
+de alta resolución definida para comprobar la inferencia offline. Se verifican
+la medición bilateral, los cambios de lado, las dudas, el resumen, el CSV,
+la lectura previa a la IA y la invalidación al modificar la geometría. Los
+clics de control comprueban la interfaz, no son anotaciones de referencia.
