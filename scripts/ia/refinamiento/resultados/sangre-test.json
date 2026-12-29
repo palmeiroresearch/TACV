@@ -1,0 +1,50 @@
+{
+  "gate": 0.3,
+  "minimum": 32,
+  "threshold": 0.22,
+  "cumple": true,
+  "original": {
+    "dice_global": 0.69481,
+    "dice_medio_positivos": 0.57674,
+    "cobertura": 0.63473,
+    "precision": 0.76744,
+    "series": 39,
+    "positivas": 39,
+    "con_interseccion": 37,
+    "negativas_alertadas": 0,
+    "cortes": 1182,
+    "cortes_positivos": 523,
+    "cortes_localizados": 366,
+    "cortes_negativos_alertados": 44,
+    "objetivo_pixeles": 6661,
+    "objetivo_recuperados": 2011,
+    "cobertura_objetivo": 0.30191
+  },
+  "contexto": {
+    "dice_global": 0.73092,
+    "dice_medio_positivos": 0.63552,
+    "cobertura": 0.72414,
+    "precision": 0.73782,
+    "series": 39,
+    "positivas": 39,
+    "con_interseccion": 37,
+    "negativas_alertadas": 0,
+    "cortes": 1182,
+    "cortes_positivos": 523,
+    "cortes_localizados": 372,
+    "cortes_negativos_alertados": 40,
+    "objetivo_pixeles": 6661,
+    "objetivo_recuperados": 2469,
+    "cobertura_objetivo": 0.37067
+  },
+  "ic95": {
+    "delta_dice_global": [
+      0.01925,
+      0.05822
+    ],
+    "delta_dice_medio_positivos": [
+      0.03251,
+      0.08789
+    ]
+  }
+}
