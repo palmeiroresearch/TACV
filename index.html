@@ -42,7 +42,7 @@
   <section id="aspIntro">
     <h3>Antes de empezar</h3>
     <p>Elige el lado del paciente. Comprueba los dos niveles y recorre los cortes adyacentes. Puedes leer a ciegas y revelar la IA después. Cada hemisferio tiene su propia lectura.</p>
-    <label><input id="aspConsent" type="checkbox"> Confirmo que es una TC craneal anonimizada, sin contraste y con orientación correcta.</label>
+    <label><input id="aspConsent" type="checkbox"><span id="aspVerifyText"></span></label>
     <div class="pair"><button data-side="R">Derecho</button><button data-side="L">Izquierdo</button></div>
     <p id="aspIntroMsg" role="status"></p>
   </section>
@@ -90,6 +90,13 @@
         <button id="brainClose" aria-label="Cerrar">×</button></header>
     <p class="caution">Experimental · Solo investigación no comercial. Puede omitir lesiones y marcar tejido sano. No usar para diagnóstico, triaje ni decisiones clínicas.</p>
     <p>Análisis local. Descarga o importa un paquete <b>.tacvweb</b>. Motor compartido de 12 MB. Puedes combinar anatomía con una sola versión de infarto.</p>
+    <section id="brainStudy">
+        <b id="brainSeries" role="status"></b>
+        <p id="brainReason"></p>
+        <button id="brainOpen">Abrir serie DICOM</button>
+        <input id="brainImages" type="file" multiple hidden>
+        <p id="brainLoad" role="status" hidden></p>
+    </section>
     <button id="openAspects" disabled>ASPECTS · Revisión guiada</button>
     <p id="brainAspects" role="status"></p>
     <div id="brainModels"></div>
@@ -101,9 +108,9 @@
         <p>«Agudo · contexto» requiere Infarto de alta resolución. En 52 series marcó menos cortes negativos pero omitió más área aguda anotada. Los modelos de contexto son experimentales y sus resultados no determinan la hora de inicio de una lesión.</p>
         <p>Redes TACV entrenadas con BHSD, BleedScene3D (A. P. Sanner y cols., CC BY-NC-SA 4.0) y AISD (Liang y cols., MICCAI 2021). <a href="./models/especialistas.txt" target="_blank" rel="noopener">Método y créditos</a> · <a href="./models/LICENSE-BleedScene3D.txt" target="_blank" rel="noopener">Licencia</a></p>
     </details>
-    <section>
-        <b id="brainSeries"></b>
-        <label><input id="brainConfirm" type="checkbox"> Confirmo que es una TC de cráneo sin contraste, anonimizada y de uso experimental.</label>
+    <section id="brainConsent" hidden>
+        <label><input id="brainConfirm" type="checkbox" disabled><span id="brainVerify"></span></label>
+        <p id="brainNext" role="status"></p>
     </section>
     <div id="brainStatus" role="status"></div>
     <progress id="brainProgress" hidden></progress>

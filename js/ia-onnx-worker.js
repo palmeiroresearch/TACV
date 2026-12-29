@@ -4,7 +4,7 @@ import './ia-contexto.js';
 import './ia-ajustes.js';
 
 // Un worker por red. Terminarlo libera también la memoria lineal de WASM.
-self.onmessage=async ({data:{wasm,model,volume,thresholds,stroke,side=192,planes=null}})=>{
+self.onmessage=async ({data:{wasm,model,volume,thresholds,stroke,side=192,planes=null,origins=null}})=>{
     try {
         ort.env.wasm.numThreads=1;
         ort.env.wasm.proxy=false;
@@ -21,9 +21,9 @@ self.onmessage=async ({data:{wasm,model,volume,thresholds,stroke,side=192,planes
             const maps=[];
             for(const z of planes) {
                 const scores=new Float32Array(3*area);
-                core.input(volume,z,false,input);
+                core.input(volume,z,false,input,origins);
                 const {prob:a}=await net.run({ct});
-                core.input(volume,z,true,input);
+                core.input(volume,z,true,input,origins);
                 const {prob:b}=await net.run({ct});
                 core.mask(a.data,b.data,thresholds,true,undefined,scores);
                 a.dispose();b.dispose();
@@ -35,12 +35,13 @@ self.onmessage=async ({data:{wasm,model,volume,thresholds,stroke,side=192,planes
             self.postMessage({maps},maps.map(p=>p.buffer));
             return;
         }
-        const refiners=IARefiners.filter(m=>m.side===side && (m.task==='sangre')===!stroke);
+        // Los clasificadores auxiliares requieren vecinos sin desplazamiento.
+        const refiners=origins?[]:IARefiners.filter(m=>m.side===side && (m.task==='sangre')===!stroke);
         const extra=refiners.reduce((bits,m)=>bits|m.bit,0);
         const scores=extra?new Float32Array(3*area):null;
         const masks=new Uint8Array(volume.length);
         for (let z=0;z<volume.length/area;z++) {
-            core.input(volume,z,false,input);
+            core.input(volume,z,false,input,origins);
             const {prob:normal}=await net.run({ct});
             for(let row=0;row<input.length;row+=side) input.subarray(row,row+side).reverse();
             const {prob:mirror}=await net.run({ct});

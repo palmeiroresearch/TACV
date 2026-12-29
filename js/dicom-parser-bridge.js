@@ -83,6 +83,9 @@ const DicomBridge = {
             contrastAgentPresent: !!s('x00180010'),
             // Cero explícito no es lo mismo que ausencia de la etiqueta.
             contrastVolume: s('x00181041')?.trim() ? Number(s('x00181041')) : null,
+            contrastEvidence: ['x00181044','x00181046','x00181047'].some(tag=>
+                (s(tag)||'').split('\\').some(v=>v.trim() && Number(v)!==0)) ||
+                !!(s('x00181042') || s('x00181043')),
             bodyPart: (s('x00180015') || '').toUpperCase(),
             rescaleType: (s('x00281054') || '').toUpperCase(),
             imageType: (s('x00080008') || '').toUpperCase(),

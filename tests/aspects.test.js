@@ -47,16 +47,16 @@ function headers() {
         imagePosition:[0,i<15?0:-1,i*5+(i<15?0:.08)]
     }));
 }
-test('ASPECTS · volumen explícito 0 ml y cortes paralelos inclinados solo admiten revisión manual',()=>{
+test('ASPECTS · volumen explícito 0 ml y cortes paralelos inclinados requieren verificación explícita',()=>{
     const rows=headers().reverse();
     const g=ia.inspectManual(rows);
-    assert.ok(g.manualOnly && g.uncertain && g.tilted);
+    assert.ok(!g.manualOnly && g.uncertain && g.tilted);
     assert.equal(g.order[0],29);
     assert.ok(g.spacing>4.97 && g.spacing<5);
     assert.throws(()=>ia.inspect(rows),/contraste/);
     rows.forEach(f=>f.contrastAgentPresent=false);
     assert.throws(()=>ia.inspect(rows),/Inclinación/);
-    assert.ok(ia.inspectManual(rows).manualOnly);
+    assert.ok(ia.verified(rows,true).origins);
 });
 test('ASPECTS · fallar ante contraste, geometría discordante o mezcla de series',()=>{
     for(const volume of [null,undefined,20,NaN,-1]) {
@@ -74,5 +74,42 @@ test('ASPECTS · fallar ante contraste, geometría discordante o mezcla de serie
         const rows=headers();
         rows.forEach(f=>f.imageOrientation=[1,0,0,0,Math.cos(angle),Math.sin(angle)]);
         assert.throws(()=>ia.inspectManual(rows));
+    }
+});
+
+test('IA · la confirmación no sustituye controles de seguridad',()=>{
+    const series=headers();
+    assert.throws(()=>ia.verified(series,false),/Confirma/);
+    assert.throws(()=>ia.verified(series),/Confirma/);
+    assert.ok(ia.verified(series,true).uncertain);
+    for (const change of [{contrastEvidence:true},{contrastVolume:null},{contrastVolume:12},
+        {rescaleSlopeMissing:true},{localizer:true},{imagePosition:[0,0,800]}]) {
+        const rows=headers();
+        Object.assign(rows[17],change);
+        assert.throws(()=>ia.verified(rows,true));
+    }
+    const a=.15;
+    series.forEach(f=>f.imageOrientation=[1,0,0,0,Math.cos(a),-Math.sin(a)]);
+    assert.ok(ia.inspectManual(series).manualOnly);
+    assert.throws(()=>ia.verified(series,true),/manual/);
+});
+test('IA · alinear vecinos en coordenadas DICOM conserva el plano central y su espejo',()=>{
+    const rows=headers();
+    const {origins}=ia.verified(rows,true);
+    const tilt=4.5*Math.PI/180;
+    const jump=origins[15][1]-origins[14][1];
+    assert.ok(Math.abs(jump-(-Math.cos(tilt)-5.08*Math.sin(tilt))/.49)<1e-6);
+    for (const n of [192,320]) {
+        const core=ia.forSide(n),area=n*n;
+        const buffer=new Int16Array(area*3);
+        for(let j=0;j<buffer.length;j++) buffer[j]=(j%n+Math.floor((j%area)/n))%100;
+        const locations=origins.slice(13,16);
+        const plain=core.input(buffer,1,false);
+        const aligned=core.input(buffer,1,false,undefined,locations);
+        const mirror=core.input(buffer,1,true,undefined,locations);
+        assert.deepEqual(plain.subarray(area,2*area),aligned.subarray(area,2*area));
+        const expected=(40-jump*(n-1)/511-39)/27;
+        assert.ok(Math.abs(aligned[2*area+20*n+20]-expected)<1e-6);
+        for(let j=0;j<aligned.length;j+=17) assert.equal(aligned[j],mirror[j+n-1-2*(j%n)]);
     }
 });

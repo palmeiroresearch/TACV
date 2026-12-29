@@ -143,7 +143,7 @@ globalThis.AspectsReview=(()=>{
     }
     async function reveal() {
         if(!session || session.geo.manualOnly) return;
-        IACore.inspect(session.series);
+        IACore.verified(session.series,$('Consent').checked);
         if(controller) {stop();render();message('Análisis cancelado.');return;}
         if(!session.levels.every(l=>l.confirmed)) return message('Confirma los niveles ganglionar y supraganglionar antes de revelar la IA.');
         const task=controller=new AbortController(),current=session,side=active();
@@ -151,7 +151,7 @@ globalThis.AspectsReview=(()=>{
             render();
             message('Comprobando el modelo de alta resolución…');
             const maps=session.maps||await IAWeb.regional(session.volume,session.levels.map(l=>l.t.z),task.signal,
-                n=>message('IA local · Nivel '+n+' de 2'));
+                n=>message('IA local · Nivel '+n+' de 2'),session.geo.origins);
             if(task.signal.aborted||session!==current||current.series!==SeriesPanel.getSeries()) return;
             session.maps=maps;
             side.revealed=true;
@@ -311,10 +311,14 @@ globalThis.AspectsReview=(()=>{
     document.getElementById('openAspects').onclick=()=>{
         if(ResearchMode.isActive()) return;
         const geo=IACore.inspectManual(SeriesPanel.getSeries());
-        $('Warning').hidden=!geo.manualOnly;
-        $('Warning').textContent=geo.manualOnly?'Solo revisión manual. '+
+        $('Consent').checked=false;
+        $('VerifyText').textContent=geo.uncertain?
+            'He verificado en el protocolo original que no se administró contraste. Confirmo que la TC craneal está anonimizada y bien orientada.':
+            'Confirmo que es una TC craneal anonimizada, sin contraste y con orientación correcta.';
+        $('Warning').hidden=!geo.uncertain&&!geo.tilted;
+        $('Warning').textContent=(geo.manualOnly?'Solo revisión manual. ':'')+
             (geo.uncertain?'DICOM indica un agente con 0 ml. Comprueba en el protocolo original que no se administró contraste. Si hay duda, no continúes. ':'')+
-            (geo.tilted?'Serie inclinada o desplazada. Revisa el atlas en cada nivel.':''):'';
+            (geo.tilted?'Serie inclinada o desplazada. Revisa el atlas en cada nivel.':'');
         document.getElementById('brainLab').close();
         $('Workspace').hidden=true;
         $('Intro').hidden=false;

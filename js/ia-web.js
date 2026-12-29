@@ -17,19 +17,27 @@ globalThis.IAWeb=(()=>{
         if (name==='infarto320') cards.infarto.check.checked=false;
     }
     const cards={};
-    let task=null, target, result=null, valid=false, manual=false;
+    let task=null, opening=null, target, result=null, valid=false, manual=false, checkedSeries=null;
     const status=s=>el('Status').textContent=s;
     const selected=()=>names.filter(n=>cards[n].ready && cards[n].check.checked);
     function controls() {
-        el('Confirm').disabled=!!task || !valid;
-        document.getElementById('openAspects').disabled=!!task || !manual;
-        el('Run').disabled=!!task || !valid || !selected().length || !el('Confirm').checked;
+        const busy=!!task || !!opening;
+        el('Open').disabled=busy;
+        el('Confirm').disabled=busy || !valid;
+        el('Consent').hidden=!valid;
+        document.getElementById('openAspects').disabled=busy || !manual;
+        document.getElementById('openAspects').hidden=!manual;
+        el('Run').hidden=!valid;
+        el('Run').disabled=busy || !valid || !selected().length || !el('Confirm').checked;
+        el('Next').textContent=!selected().length?'Selecciona al menos un modelo instalado.':
+            !el('Confirm').checked?'Confirma las condiciones de la serie para activar el análisis.':'';
+        el('Next').hidden=!el('Next').textContent;
         for(const card of Object.values(cards)) {
-            card.check.disabled=!!task || !card.ready;
-            for(const b of card.buttons.children) b.disabled=!!task;
+            card.check.disabled=busy || !card.ready;
+            for(const b of card.buttons.children) b.disabled=busy;
         }
         el('Cancel').hidden=!task;
-        document.getElementById('iaExamples').disabled=!!task;
+        document.getElementById('iaExamples').disabled=busy;
     }
     function progress(a,b) {
         meter.max=b;
@@ -103,7 +111,7 @@ globalThis.IAWeb=(()=>{
         controls();
     }
     async function operate(fn) {
-        if (task || !lab.open) return;
+        if (task || opening || !lab.open) return;
         const controller=task=new AbortController();
         controls();
         status('Preparando…');
@@ -124,25 +132,64 @@ globalThis.IAWeb=(()=>{
     }
     function checkSeries() {
         const series=SeriesPanel.getSeries();
+        checkedSeries=series;
         valid=manual=false;
+        el('Confirm').checked=false;
+        el('Series').textContent=series?.length?'Serie abierta · '+series.length+' cortes':'Sin serie abierta';
+        el('Reason').textContent='';
+        el('Verify').textContent='';
         try {
             const geo=IACore.inspectManual(series);
             manual=true;
-            el('Aspects').textContent=geo.manualOnly?
-                'Solo revisión manual · '+[geo.uncertain?'agente de contraste con volumen 0 ml':'',
-                    geo.tilted?'serie inclinada o desplazada':''].filter(Boolean).join(' y ')+
-                '. Verifica el protocolo original. Descargar modelos no habilita la IA para esta serie.':
-                'Guía manual sin descargas. Para revelar la IA solo necesitas Infarto · Alta resolución.';
-        } catch(e) { el('Aspects').textContent=e.message; }
-        try {
-            IACore.inspect(series);
-            el('Series').textContent='Serie abierta · '+series.length+' cortes';
-            valid=true;
-        } catch(e) { el('Series').textContent=e.message; }
-        el('Confirm').checked=false;
-        el('Confirm').disabled=!valid;
+            valid=!geo.manualOnly;
+            el('Reason').textContent=[
+                geo.uncertain?'El DICOM indica un agente con 0 ml. Verifica el protocolo original. Si hay duda, no continúes.':'',
+                geo.manualOnly?'La geometría solo permite revisión manual.':
+                geo.tilted?'Serie inclinada o desplazada. Se alinearán los cortes vecinos. Sin capas de contexto ni estimación de desviación.':''
+            ].filter(Boolean).join(' ');
+            el('Verify').textContent=geo.uncertain?
+                'He verificado en el protocolo original que no se administró contraste. Confirmo que la TC de cráneo está anonimizada y es de uso experimental.':
+                'Confirmo que es una TC de cráneo sin contraste, anonimizada y de uso experimental.';
+        } catch(e) {
+            el('Reason').textContent=series?.length?e.message:
+                'Selecciona todos los cortes de una TC craneal sin contraste. Si tienes un ZIP, descomprímelo primero.';
+        }
+        el('Open').hidden=valid;
+        el('Reason').hidden=!el('Reason').textContent;
+        el('Aspects').hidden=!manual;
+        el('Aspects').textContent=valid?'Guía manual sin descargas. Para revelar la IA solo necesitas Infarto · Alta resolución.':
+            'Solo revisión manual. Descargar modelos no cambiará la compatibilidad de esta serie.';
         controls();
     }
+    el('Open').onclick=()=>el('Images').click();
+    el('Images').onchange=async e=>{
+        const files=Array.from(e.target.files);
+        e.target.value='';
+        if(!files.length || opening || task || !lab.open) return;
+        const op=opening=new AbortController();
+        const info=el('Load');
+        info.hidden=false;
+        info.textContent='Leyendo archivos en este dispositivo…';
+        controls();
+        try {
+            if(files.some(f=>/\.zip$/i.test(f.name))) throw Error('Descomprime el ZIP y elige los archivos DICOM.');
+            const frames=await DicomLoader.loadFiles(files,{onProgress:(n,total)=>{
+                if(!op.signal.aborted) info.textContent='Leyendo '+n+' de '+total+'…';
+            }});
+            if(op.signal.aborted || !lab.open || ResearchMode.isActive()) return;
+            const images=frames.filter(f=>!f.localizer);
+            if(!images.length) throw Error('No se pudo leer la serie completa. Elige los cortes DICOM originales.');
+            if(new Set(images.map(f=>SeriesManager.groupKey(f))).size!==1)
+                throw Error('Selecciona los cortes de una sola serie o abre el estudio desde el visor.');
+            if(activateFrames(images)<0) throw Error('Comprueba identificadores y cortes duplicados.');
+            checkSeries();
+            info.hidden=true;
+        } catch(err) {
+            if(!op.signal.aborted) info.textContent=err.message;
+        } finally {
+            if(opening===op) { opening=null; controls(); }
+        }
+    };
     el('File').onchange=e=>{
         const file=e.target.files[0];
         e.target.value='';
@@ -162,14 +209,16 @@ globalThis.IAWeb=(()=>{
         ToolState.cancelInteraction();
         checkSeries();
         status('');
+        el('Load').hidden=true;
         lab.showModal();
+        lab.scrollTop=0;
         refresh().catch(()=>status('No se pudo abrir el almacenamiento local.'));
     });
     el('Close').onclick=()=>lab.close();
     el('Cancel').onclick=()=>task?.abort();
     el('Confirm').onchange=controls;
     document.getElementById('iaExamples').onclick=()=>lab.close();
-    lab.onclose=()=>task?.abort();
+    lab.onclose=()=>{task?.abort();opening?.abort();opening=null;};
     lab.onkeydown=e=>e.stopPropagation();
     lab.ondrop=lab.ondragover=e=>{ e.preventDefault(); e.stopPropagation(); };
     function runWorker(data,signal,tick) {
@@ -204,7 +253,8 @@ globalThis.IAWeb=(()=>{
     }
     el('Run').onclick=()=>operate(async signal=>{
         const start=performance.now(), series=SeriesPanel.getSeries();
-        const geo=IACore.inspect(series), jobs=selected(), count=series.length;
+        if(series!==checkedSeries || !valid || ResearchMode.isActive()) throw Error('Revisa la serie activa.');
+        const geo=IACore.verified(series,el('Confirm').checked), jobs=selected(), count=series.length;
         const layers={};
         if(!jobs.length || jobs.filter(n=>n!=='anatomia').length>1)
             throw Error('Selecciona un solo modelo de infarto.');
@@ -215,7 +265,7 @@ globalThis.IAWeb=(()=>{
             const volume=await IACore.forSide(side).prepare(series,geo,stroke,signal);
             const wasm=await IAWebStore.load(IARuntime,signal);
             const model=await IAWebStore.load(spec,signal);
-            const {masks:m,extra}=await runWorker({volume,wasm,model,stroke,side,thresholds:spec.thresholds},signal,n=>{
+            const {masks:m,extra}=await runWorker({volume,wasm,model,stroke,side,thresholds:spec.thresholds,origins:geo.origins},signal,n=>{
                 progress(i*count+n,count*jobs.length);
                 status(titles[name]+' · Corte '+n+' de '+count);
             });
@@ -245,7 +295,8 @@ globalThis.IAWeb=(()=>{
             return bits;
         });
         el('Time').textContent=r.series.length+' cortes · '+r.seconds+' s'+
-            (infarto?' · Infarto '+infarto.side+' × '+infarto.side:'');
+            (infarto?' · Infarto '+infarto.side+' × '+infarto.side:'')+
+            (r.geo.tilted?' · Vecinos alineados':'')+(r.geo.uncertain?' · Sin contraste según lector':'');
         el('Hide').textContent='Ocultar capas';
         el('Layers').replaceChildren();
         const extra=(anatomia?.extra||0)|(infarto?.extra||0);
@@ -274,7 +325,7 @@ globalThis.IAWeb=(()=>{
             };
         });
         el('Shift').textContent='';
-        if (anatomia) {
+        if (anatomia && !r.geo.tilted) {
             const shift=IACore.shift(anatomia.data,IAModels.anatomia.shift);
             el('Shift').textContent='Desviación exploratoria · '+(shift===null?'no evaluable':shift?'marca':'sin marca')+
                 ' · Solo detectó 5 de 12 casos y marcó 8 de 27 negativos. No mide mm.';
@@ -390,13 +441,13 @@ globalThis.IAWeb=(()=>{
     el('Clear').onclick=clear;
     Storage.on('sliceChanged',()=>{if(result) current();});
     Storage.on('researchModeChanged',({active})=>{ if(active) { lab.close(); clear(); } });
-    async function regional(volume,planes,signal,tick) {
+    async function regional(volume,planes,signal,tick,origins=null) {
         const spec=IAModels.infarto320;
         if(await IAWebStore.state('infarto320')!=='ready')
             throw Error('Instala Infarto · Alta resolución en IA. Puedes seguir la revisión manual.');
         const wasm=await IAWebStore.load(IARuntime,signal);
         const model=await IAWebStore.load(spec,signal);
-        const {maps}=await runWorker({volume:volume.slice(),planes,wasm,model,side:320,
+        const {maps}=await runWorker({volume:volume.slice(),planes,origins,wasm,model,side:320,
             stroke:true,thresholds:spec.thresholds},signal,tick);
         if(maps?.length!==2 || maps.some(a=>a.length!==3*320*320)) throw Error('Salida de IA incompleta.');
         return maps;
