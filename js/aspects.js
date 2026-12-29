@@ -62,11 +62,11 @@ globalThis.AspectsReview=(()=>{
         const task=controller=new AbortController();
         try {
             $('IntroMsg').textContent='Buscando los dos niveles anatómicos…';
-            const geo=IACore.inspect(series);
+            const geo=IACore.inspectManual(series);
             const volume=await IACore.forSide(320).prepare(series,geo,true,task.signal);
             task.signal.throwIfAborted();
             if(!dialog.open || series!==SeriesPanel.getSeries()||ResearchMode.isActive()) return;
-            const spacing=Math.abs(series[geo.order[1]].imagePosition[2]-series[geo.order[0]].imagePosition[2]);
+            const spacing=geo.spacing;
             const proposed=core.suggest(volume,spacing);
             if(!proposed) throw Error('No se encontraron dos niveles compatibles para el atlas. Revisa la serie.');
             session={series,geo,volume,spacing,levels:proposed.map(entry),R:newSide(),L:newSide(),maps:null};
@@ -142,6 +142,8 @@ globalThis.AspectsReview=(()=>{
         return result===null?'Sin evaluar':result?'Señal':'Sin señal';
     }
     async function reveal() {
+        if(!session || session.geo.manualOnly) return;
+        IACore.inspect(session.series);
         if(controller) {stop();render();message('Análisis cancelado.');return;}
         if(!session.levels.every(l=>l.confirmed)) return message('Confirma los niveles ganglionar y supraganglionar antes de revelar la IA.');
         const task=controller=new AbortController(),current=session,side=active();
@@ -228,7 +230,7 @@ globalThis.AspectsReview=(()=>{
         const assessed=ids.map((_,i)=>signal(i)).filter(v=>v==='Señal'||v==='Sin señal');
         $('Concordance').textContent=s.revealed?
             'IA experimental · '+assessed.filter(v=>v==='Señal').length+' con señal de '+assessed.length+' regiones evaluables. Revisa las discrepancias en ámbar.':
-            'Lectura manual · IA sin revelar.';
+            session.geo.manualOnly?'Lectura manual · IA no disponible.':'Lectura manual · IA sin revelar.';
         ids.forEach((code,i)=>{
             const tr=rows.insertRow(), ai=signal(i);
             const go=document.createElement('button');
@@ -244,7 +246,7 @@ globalThis.AspectsReview=(()=>{
         const rows=[['version','uso','lado','region','corte_visor','primera_lectura','IA_visible_al_valorar','lectura_actual','senal_IA','UH_sonda','UH_espejo','delta_UH','ASPECTS_manual']];
         ids.forEach((code,i)=>{
             const p=s.probes[i];
-            rows.push([APP_VERSION,'experimental',sideName(session.side),code,session.geo.order[session.levels[level(i)].t.z]+1,
+            rows.push([APP_VERSION,session.geo.manualOnly?'experimental manual sin IA':'experimental',sideName(session.side),code,session.geo.order[session.levels[level(i)].t.z]+1,
                 names[s.first[i]]||'',s.first[i]?(s.seen[i]?'si':'no'):'',names[s.votes[i]]||'Pendiente',signal(i),
                 p?.probeStats.mean.toFixed(2),p?.mirrorStats.mean.toFixed(2),p?.deltaHu.toFixed(2),score.value??'Pendiente']);
         });
@@ -290,9 +292,9 @@ globalThis.AspectsReview=(()=>{
         $('Score').textContent='ASPECTS manual · '+(summary.value===null?'Pendiente':summary.value+'/10');
         $('AI').textContent=controller?'Cancelar':s.revealed?'IA visible':'Revelar IA';
         $('Switch').disabled=!!controller;
-        $('AI').disabled=s.revealed&&!controller;
+        $('AI').disabled=session.geo.manualOnly || (s.revealed&&!controller);
         const missing=session.levels.findIndex(t=>!t.confirmed);
-        $('Signal').textContent=s.revealed?(target()?'Región '+ids[i]+' · '+signal(i):'Fuera del nivel analizado'):
+        $('Signal').textContent=session.geo.manualOnly?'IA no disponible para esta serie':s.revealed?(target()?'Región '+ids[i]+' · '+signal(i):'Fuera del nivel analizado'):
             missing<0?'Opcional · dos niveles confirmados':missing===0?'Falta confirmar el nivel ganglionar':'Confirma el nivel superior en M4';
         if(!$('Report').hidden) report();
         draw();
@@ -308,6 +310,11 @@ globalThis.AspectsReview=(()=>{
     });
     document.getElementById('openAspects').onclick=()=>{
         if(ResearchMode.isActive()) return;
+        const geo=IACore.inspectManual(SeriesPanel.getSeries());
+        $('Warning').hidden=!geo.manualOnly;
+        $('Warning').textContent=geo.manualOnly?'Solo revisión manual. '+
+            (geo.uncertain?'DICOM indica un agente con 0 ml. Comprueba en el protocolo original que no se administró contraste. Si hay duda, no continúes. ':'')+
+            (geo.tilted?'Serie inclinada o desplazada. Revisa el atlas en cada nivel.':''):'';
         document.getElementById('brainLab').close();
         $('Workspace').hidden=true;
         $('Intro').hidden=false;

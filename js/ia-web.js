@@ -17,12 +17,12 @@ globalThis.IAWeb=(()=>{
         if (name==='infarto320') cards.infarto.check.checked=false;
     }
     const cards={};
-    let task=null, target, result=null, valid=false;
+    let task=null, target, result=null, valid=false, manual=false;
     const status=s=>el('Status').textContent=s;
     const selected=()=>names.filter(n=>cards[n].ready && cards[n].check.checked);
     function controls() {
         el('Confirm').disabled=!!task || !valid;
-        document.getElementById('openAspects').disabled=!!task || !valid;
+        document.getElementById('openAspects').disabled=!!task || !manual;
         el('Run').disabled=!!task || !valid || !selected().length || !el('Confirm').checked;
         for(const card of Object.values(cards)) {
             card.check.disabled=!!task || !card.ready;
@@ -124,7 +124,16 @@ globalThis.IAWeb=(()=>{
     }
     function checkSeries() {
         const series=SeriesPanel.getSeries();
-        valid=false;
+        valid=manual=false;
+        try {
+            const geo=IACore.inspectManual(series);
+            manual=true;
+            el('Aspects').textContent=geo.manualOnly?
+                'Solo revisión manual · '+[geo.uncertain?'agente de contraste con volumen 0 ml':'',
+                    geo.tilted?'serie inclinada o desplazada':''].filter(Boolean).join(' y ')+
+                '. Verifica el protocolo original. Descargar modelos no habilita la IA para esta serie.':
+                'Guía manual sin descargas. Para revelar la IA solo necesitas Infarto · Alta resolución.';
+        } catch(e) { el('Aspects').textContent=e.message; }
         try {
             IACore.inspect(series);
             el('Series').textContent='Serie abierta · '+series.length+' cortes';
