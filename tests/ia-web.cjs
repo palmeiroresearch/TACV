@@ -68,7 +68,7 @@ async function run(){
     await shot('models');
     assert.equal(requests,0);
     const download=i=>ev('brainModels.children['+i+'].querySelector("button").click()');
-    if(!process.env.IA_MANUAL_ONLY) {
+    if(!process.env.IA_NO_MODELS) {
         await download(0);
         await until('brainProgress.value>=29000000');
         await ev('brainCancel.click()');
@@ -95,27 +95,39 @@ async function run(){
     await c.enviar('Page.reload');
     await wait(1100);
     await until('document.readyState==="complete" && !!document.getElementById("btnIA")');
+    if(process.env.IA_ZERO_ML) {
+        await c.enviar('Emulation.setDeviceMetricsOverride',{width:1280,height:864,deviceScaleFactor:1,mobile:true});
+        await c.enviar('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+        await ev('btnIA.click()');
+        assert.ok(await ev('!brainOpen.hidden && brainConsent.hidden && brainRun.disabled'));
+        await choose('#brainImages',files);
+        await until('!brainConfirm.disabled || (!brainOpen.disabled && !brainLoad.hidden)');
+        assert.ok(await ev('!brainConsent.hidden && !brainConfirm.checked && brainRun.disabled && !openAspects.disabled'),
+            await ev('brainReason.textContent+" "+brainLoad.textContent'));
+        assert.ok(await ev('brainReason.innerText.includes("0 ml") && brainVerify.innerText.includes("protocolo original")'));
+        // Solo probar la transición de la interfaz. No iniciar inferencia sobre el estudio ambiguo.
+        const point=await ev('(()=>{brainConfirm.scrollIntoView({block:"center"});const r=brainConfirm.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()');
+        await c.enviar('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+        await c.enviar('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+        await wait(350);
+        assert.ok(await ev('brainConfirm.checked'));
+        assert.equal(await ev('brainRun.disabled'),!!process.env.IA_NO_MODELS);
+        await ev('brainConfirm.click()');
+        assert.ok(await ev('brainRun.disabled'));
+        await ev('brainConfirm.click();brainClose.click()');
+        await wait(100);
+        await ev('btnIA.click()');
+        assert.ok(await ev('!brainConfirm.checked && brainRun.disabled'));
+        await ev('openAspects.click()');
+        assert.ok(await ev('!aspWarning.hidden && aspVerifyText.innerText.includes("protocolo original") && !aspConsent.checked'));
+        assert.deepEqual(c.errores,[]);
+        console.log('Control táctil, confirmación por serie, aviso y reinicio OK');
+        return;
+    }
     await choose('#fileInput',files);
     await wait(1800);
     await ev('btnIA.click()');
     console.log(await ev('brainSeries.textContent'),c.errores.slice(-2));
-    if(process.env.IA_MANUAL_ONLY) {
-        assert.equal(requests,0);
-        assert.ok(await ev('!openAspects.disabled && brainConfirm.disabled && brainRun.disabled'));
-        assert.ok(await ev('brainAspects.innerText.includes("Solo revisión manual")'));
-        await ev('openAspects.click();asp.querySelector("[data-side=L]").click()');
-        assert.ok(await ev('!aspWarning.hidden && aspWorkspace.hidden && !aspConsent.checked'));
-        // Prueba de controles, sin interpretación ni envío de imágenes.
-        await ev('aspConsent.click();asp.querySelector("[data-side=L]").click()');
-        await until('!aspWorkspace.hidden || !aspIntroMsg.innerText.includes("Buscando")');
-        assert.equal(await ev('aspWorkspace.hidden'),false,await ev('aspIntroMsg.innerText'));
-        await ev('aspConfirm.click();aspRegions.children[7].click();aspConfirm.click()');
-        assert.ok(await ev('aspAI.disabled && !aspVotes.children[0].disabled'));
-        assert.equal(requests,0);
-        assert.deepEqual(c.errores,[]);
-        console.log('ASPECTS manual sin modelos con IA bloqueada OK');
-        return;
-    }
     if(process.env.IA_ASPECTS) return require('./helpers/aspects.cjs')({ev,until,shot,c,high});
     await until('brainModels.children[1].querySelector("input").checked && !brainConfirm.disabled');
     if(high) {

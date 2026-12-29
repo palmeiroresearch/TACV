@@ -6,7 +6,7 @@ globalThis.IACore = (function forSide(N) {
     const clamp = (v,a,b) => Math.max(a, Math.min(v,b));
     const vector = (v,n) => v?.length === n && v.every(Number.isFinite);
     function inspect(series) { return check(series,false); }
-    // Revisión por plano. Nunca se entrega esta geometría al worker de IA.
+    // La inspección por sí sola nunca autoriza el análisis de un estudio ambiguo.
     function inspectManual(series) { return check(series,true); }
     function check(series,manual) {
         let uncertain=false,tilted=false;
@@ -20,6 +20,7 @@ globalThis.IACore = (function forSide(N) {
                 throw Error('Se requiere TC axial original de 512 × 512 y 16 bits.');
             if (f.bodyPart && !['HEAD','BRAIN','SKULL','CRANIUM'].includes(f.bodyPart))
                 throw Error('La región DICOM no corresponde a una TC de cráneo.');
+            if (f.contrastEvidence) throw Error('Hay datos de administración de contraste. Revisa el protocolo original.');
             if (f.contrastVolume!=null && f.contrastVolume!==0)
                 throw Error('Volumen de contraste positivo o inválido. Solo se admite TC sin contraste.');
             if (f.contrastAgentPresent) {
@@ -62,7 +63,25 @@ globalThis.IACore = (function forSide(N) {
         if (dz<1.999 || dz>8.001 || steps.some(d=>Math.abs(d-dz)>.03*dz))
             throw Error('Se requiere separación regular de 2 a 8 mm. Revisa cortes ausentes o duplicados.');
         const geo={order, flipX:ref.imageOrientation[0]<0,flipY:ref.imageOrientation[4]<0};
-        if (manual) Object.assign(geo,{spacing:dz,uncertain,tilted,manualOnly:uncertain||tilted});
+        if (manual) {
+            // Cada plano conserva sus píxeles. Para el contexto de la red se
+            // proyectan los orígenes sobre los ejes físicos del plano en LPS.
+            const origins=tilted ? order.map(i=>{
+                const d=series[i].imagePosition.map((v,j)=>v-ref.imagePosition[j]);
+                const dot=k=>d.reduce((s,v,j)=>s+v*ref.imageOrientation[k+j],0);
+                return [dot(0)*(geo.flipX?-1:1)/ref.pixelSpacing[1],
+                        dot(3)*(geo.flipY?-1:1)/ref.pixelSpacing[0]];
+            }) : null;
+            const manualOnly=tilted && (Math.abs(cz)>Math.sin(Math.PI/30) ||
+                origins.some(([x,y],i)=>i && Math.hypot(x-origins[i-1][0],y-origins[i-1][1])>5));
+            Object.assign(geo,{spacing:dz,uncertain,tilted,manualOnly,origins});
+        }
+        return geo;
+    }
+    function verified(series,confirmed) {
+        const geo=inspectManual(series);
+        if (geo.manualOnly) throw Error('La inclinación o el desplazamiento solo permite la revisión manual.');
+        if (confirmed!==true) throw Error('Confirma las condiciones de esta serie antes de analizar.');
         return geo;
     }
     const f32=Math.fround, scale=f32(2.55);
@@ -99,9 +118,27 @@ globalThis.IACore = (function forSide(N) {
         if (!Number.isFinite(min+max) || min>-200 || max<300) throw Error('Rango de UH incompatible.');
         return out;
     }
-    function input(hu,z,mirror,x=new Float32Array(3*area)) {
+    function input(hu,z,mirror,x=new Float32Array(3*area),origins=null) {
         for (let c=0;c<3;c++) {
-            const start=clamp(z+c-1,0,hu.length/area-1)*area;
+            const neighbor=clamp(z+c-1,0,hu.length/area-1);
+            const start=neighbor*area;
+            if(origins && neighbor!==z) {
+                // Coordenada en el vecino de la proyección normal del píxel
+                // central. Muestreo bilineal solo en los dos planos de contexto.
+                const dx=(origins[z][0]-origins[neighbor][0])*(N-1)/511;
+                const dy=(origins[z][1]-origins[neighbor][1])*(N-1)/511;
+                for(let row=0;row<N;row++) {
+                    const y=clamp(row+dy,0,N-1),a=Math.floor(y),b=Math.min(a+1,N-1),ty=y-a;
+                    for(let col=0;col<N;col++) {
+                        const u=clamp((mirror?N-1-col:col)+dx,0,N-1);
+                        const l=Math.floor(u),r=Math.min(l+1,N-1),tx=u-l;
+                        const v=(hu[start+a*N+l]*(1-tx)+hu[start+a*N+r]*tx)*(1-ty)+
+                                (hu[start+b*N+l]*(1-tx)+hu[start+b*N+r]*tx)*ty;
+                        x[c*area+row*N+col]=(clamp(v,-15,110)-39)/27;
+                    }
+                }
+                continue;
+            }
             for (let j=0;j<area;j++) x[c*area+j]=(clamp(hu[start+(mirror?j+(N-1)-2*(j%N):j)],-15,110)-39)/27;
         }
         return x;
@@ -162,5 +199,5 @@ globalThis.IACore = (function forSide(N) {
         const score=features.reduce((sum,x,i)=>sum+(x-center[i])/scale[i]*weights[i+1],weights[0]);
         return 1/(1+Math.exp(-score))>=threshold;
     }
-    return {inspect,inspectManual,prepare,input,mask,area,forSide,shift:N===192?shift:undefined};
+    return {inspect,inspectManual,verified,prepare,input,mask,area,forSide,shift:N===192?shift:undefined};
 })(192);

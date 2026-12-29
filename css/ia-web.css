@@ -61,3 +61,8 @@
     #brainLayers { flex-wrap:nowrap; overflow-x:auto; white-space:nowrap; padding:6px 0 }
     #brainJumps { flex-wrap:nowrap }
 }
+#brainStudy #brainReason {color:#ffda9c;margin:6px 0}
+#brainStudy #brainOpen {min-height:44px;border-color:var(--mint);color:var(--mint)}
+#brainConsent label {min-height:44px;line-height:1.45}
+#brainConsent input {width:22px;height:22px;margin:0 6px 0 0}
+#brainConsent #brainNext {margin:8px 0 0;color:#ffda9c}
