@@ -2,7 +2,7 @@
 
 **Solo para investigación no comercial. No usar en asistencia, triaje, diagnóstico, descarte, tratamiento ni informes clínicos.** El sistema puede pasar por alto lesiones o señalar regiones sanas. Los especialistas de anatomía e infarto se entrenaron por separado y se presentan como capas independientes. No hubo validación clínica externa, evaluación en el hospital ni prueba prospectiva de la combinación.
 
-Versión web experimental 1.14.0
+Versión web experimental 1.15.0
 Solo con estudios anonimizados. No usar para asistencia clínica.
 El motor ONNX Runtime Web 1.23.2 (MIT, Microsoft) ejecuta en CPU las redes
 convertidas a ONNX FP32. La app dibuja resultados de 192 × 192 o 320 × 320 reescalados
@@ -60,3 +60,13 @@ Dos redes ResNet34 con decodificador de atención, supervisión a tres escalas y
 - Anatomía y hemorragia. [BHSD](https://huggingface.co/datasets/Wendy-Fly/BHSD) y [BleedScene3D](https://www.kaggle.com/datasets/sannera/bleedscene3d) de Antoine P. Sanner y colaboradores. 50 volúmenes con tres objetivos y 89 con sangre únicamente, 4 615 cortes de entrenamiento. Otros 10 volúmenes de validación, 39 de prueba y un caso anterior reservado para auditoría. Los dos volúmenes con el mismo identificador de sujeto quedaron en entrenamiento. Se excluyeron tres series adicionales con geometría discordante. Se respetó el muestreo alterno de seis series anotadas. Las anotaciones adaptadas de BleedScene3D se rigen por CC BY-NC-SA 4.0. Véase LICENSE-BleedScene3D.txt.
 - Infarto. [AISD](https://github.com/GriffinLiang/AISD), Liang y colaboradores, *Symmetry-Enhanced Attention Network for Acute Ischemic Infarct Segmentation with Non-Contrast CT Images*, MICCAI 2021. Uso no comercial. La documentación describe 397 estudios. Los ZIP comprobados contienen 398 carpetas emparejadas con huellas distintas. Se usaron 301 para entrenamiento, 36 para validación, los 52 casos oficiales de prueba y 9 para auditoría. Un caso oficial también figuraba en la revisión anterior del modelo de terceros. No se usó para ajustar esta red. Los autores describen CT antes de 24 h del inicio y difusión en las 24 h posteriores. La etiqueta 1 es antigua, 2 y 3 agudas, 5 sin antigüedad definida. La 4, invisible en TAC, no se cuenta como lesión visible. No se ha demostrado capacidad para detectar isquemia hiperaguda invisible. Los píxeles de clase 5 no se puntúan al separar agudo y antiguo.
 - Los PNG AISD corresponden al recorte de (UH + 10) × 2,55. De 10 962 cortes DICOM examinados, 10 946 coincidieron exactamente y 16 difirieron. Las métricas de infarto se calcularon con PNG originales. No se ha demostrado equivalencia universal con DICOM.
+
+## Revisión ASPECTS en 1.15.0
+
+El recuento depende exclusivamente de diez decisiones del lector en un hemisferio. La opción «Revelar IA» compara la señal aguda de la red de 320 y las intensidades de regiones bilaterales en dos cortes. El clasificador usa árboles de gradiente. El atlas se adapta por geometría e intensidad y debe revisarse. La posición de una región puede ser errónea incluso cuando el ajuste parece adecuado.
+
+Atlas de Sun Q, Wang G, Yang J y cols., ASPECTS-281 v1, https://doi.org/10.6084/m9.figshare.26819290.v1 (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Plantillas ganglionar y supraganglionar de 50 a 69 años, adaptadas a coordenadas LPS y remuestreadas a 2 mm. No se seleccionan automáticamente según la edad. Artículo en https://doi.org/10.1038/s41597-024-03973-y
+
+Se usaron 5.731 proyecciones regionales de 288 series AISD para el ajuste y 719 de 36 para la validación. El método no logró ubicar ambos niveles en 13 de las 301 series de entrenamiento ni en 2 de las 52 de prueba. En las otras 50 de prueba se evaluaron 993 regiones. La señal coincidió con 78 de las 96 proyecciones con al menos 10 % de área conocida anotada como aguda, omitió 18 y marcó otras 23. Usando directamente la máscara aguda con un umbral de solapamiento del 10 % se obtuvieron 71 coincidencias, 25 omisiones y 14 falsas marcas. La segunda etapa recuperó más regiones a costa de más falsas alertas.
+
+Estos resultados describen un objetivo indirecto derivado de máscaras AISD y un atlas aproximado. No se dispone de puntuaciones por región de lectores independientes ni de una prueba clínica externa. No se ha medido la exactitud del ASPECTS total. El algoritmo no puede confirmar ni descartar isquemia.

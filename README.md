@@ -79,9 +79,33 @@ mismo camino validado que una ROI dibujada a mano.
 
 ---
 
+## Revisión ASPECTS guiada
+
+Abre una serie anonimizada compatible y entra en **IA → ASPECTS · Revisión
+guiada**. Elige el hemisferio del paciente. El visor propone dos cortes con
+un atlas orientativo. Revisa y ajusta cada nivel, el eje y la anatomía antes
+de aceptar. Puedes recorrer los cortes vecinos y cambiar el elegido. Corregir
+la geometría borra las lecturas y sondas de ese nivel en ambos lados.
+
+- Evalúa C, L, IC, I y M1 a M6. Para medir una muestra y su espejo, toca
+  la zona verde. Las sondas son de 5 mm de radio y solo cuentan de 0 a 60 UH.
+  Los umbrales de las sondas antiguas ya no generan puntuación.
+- La puntuación manual queda pendiente si falta alguna decisión, hay dudas
+  o hay una región no evaluable. Cambiar de lado conserva ambas lecturas.
+- **Revelar IA** utiliza la red opcional de 320 y un clasificador regional.
+  Para leer a ciegas, espera a registrar tus diez decisiones. La señal no
+  modifica el recuento. Solo se analizan los dos cortes confirmados, con
+  sus vecinos como contexto. No hay validación de ASPECTS con lectores.
+- En **Resumen** puedes corregir valoraciones y guardar un CSV del lado
+  elegido sin imágenes ni identificadores DICOM. La sesión es temporal y
+  se descarta al cambiar de serie, recargar o activar el modo investigación.
+
+Solo investigación no comercial. La alineación puede fallar. El atlas y la
+señal de IA no determinan tratamiento, cronología, diagnóstico ni descarte.
+
 ## Lectura con IA · Laboratorio opcional
 
-**Versión web experimental 1.14.0. Solo investigación no comercial con datos
+**Versión web experimental 1.15.0. Solo investigación no comercial con datos
 anonimizados.** Puede señalar regiones sanas y omitir lesiones. No usar para
 asistencia, triaje, diagnóstico, descarte ni informes. No hay validación clínica externa.
 

@@ -4,7 +4,7 @@ import './ia-contexto.js';
 import './ia-ajustes.js';
 
 // Un worker por red. Terminarlo libera también la memoria lineal de WASM.
-self.onmessage=async ({data:{wasm,model,volume,thresholds,stroke,side=192}})=>{
+self.onmessage=async ({data:{wasm,model,volume,thresholds,stroke,side=192,planes=null}})=>{
     try {
         ort.env.wasm.numThreads=1;
         ort.env.wasm.proxy=false;
@@ -15,6 +15,26 @@ self.onmessage=async ({data:{wasm,model,volume,thresholds,stroke,side=192}})=>{
         const core=IACore.forSide(side);
         const area=core.area, input=new Float32Array(3*area);
         const ct=new ort.Tensor('float32',input,[1,3,side,side]);
+        if(planes) {
+            if(!stroke || side!==320 || planes.length!==2 ||
+                planes.some(z=>!Number.isInteger(z)||z<0||z>=volume.length/area)) throw Error();
+            const maps=[];
+            for(const z of planes) {
+                const scores=new Float32Array(3*area);
+                core.input(volume,z,false,input);
+                const {prob:a}=await net.run({ct});
+                core.input(volume,z,true,input);
+                const {prob:b}=await net.run({ct});
+                core.mask(a.data,b.data,thresholds,true,undefined,scores);
+                a.dispose();b.dispose();
+                maps.push(scores);
+                self.postMessage({done:maps.length});
+            }
+            ct.dispose();
+            await net.release();
+            self.postMessage({maps},maps.map(p=>p.buffer));
+            return;
+        }
         const refiners=IARefiners.filter(m=>m.side===side && (m.task==='sangre')===!stroke);
         const extra=refiners.reduce((bits,m)=>bits|m.bit,0);
         const scores=extra?new Float32Array(3*area):null;

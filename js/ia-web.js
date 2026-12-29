@@ -22,6 +22,7 @@ globalThis.IAWeb=(()=>{
     const selected=()=>names.filter(n=>cards[n].ready && cards[n].check.checked);
     function controls() {
         el('Confirm').disabled=!!task || !valid;
+        document.getElementById('openAspects').disabled=!!task || !valid;
         el('Run').disabled=!!task || !valid || !selected().length || !el('Confirm').checked;
         for(const card of Object.values(cards)) {
             card.check.disabled=!!task || !card.ready;
@@ -183,7 +184,7 @@ globalThis.IAWeb=(()=>{
             worker.onerror=()=>finish(Error('No se pudo ejecutar el motor local. Comprueba la instalación del visor.'));
             worker.onmessage=({data:m})=>{
                 if (m.error) return finish(Error(m.error));
-                if (m.masks) return finish(null,m);
+                if (m.masks || m.maps) return finish(null,m);
                 timeout();
                 tick(m.done);
             };
@@ -380,5 +381,16 @@ globalThis.IAWeb=(()=>{
     el('Clear').onclick=clear;
     Storage.on('sliceChanged',()=>{if(result) current();});
     Storage.on('researchModeChanged',({active})=>{ if(active) { lab.close(); clear(); } });
-    return {clear,draw};
+    async function regional(volume,planes,signal,tick) {
+        const spec=IAModels.infarto320;
+        if(await IAWebStore.state('infarto320')!=='ready')
+            throw Error('Instala Infarto · Alta resolución en IA. Puedes seguir la revisión manual.');
+        const wasm=await IAWebStore.load(IARuntime,signal);
+        const model=await IAWebStore.load(spec,signal);
+        const {maps}=await runWorker({volume:volume.slice(),planes,wasm,model,side:320,
+            stroke:true,thresholds:spec.thresholds},signal,tick);
+        if(maps?.length!==2 || maps.some(a=>a.length!==3*320*320)) throw Error('Salida de IA incompleta.');
+        return maps;
+    }
+    return {clear,draw,regional};
 })();

@@ -13,6 +13,7 @@ const SeriesPanel = {
     /* ── Inicializar con una serie cargada ───────────── */
     init(series) {
         this._series      = series;
+        globalThis.AspectsReview?.clear();
         globalThis.IAWeb?.clear();
         this._activeIndex = 0;
         this._renderThumbnails();

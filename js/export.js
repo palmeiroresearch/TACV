@@ -715,7 +715,7 @@ ${sliceSections}
                     })),
                 })),
             aspects: {
-                measured: sc.measured, affected: sc.affected,
+                measured: sc.measured, probesAboveThreshold: sc.affected,
                 score: sc.score, complete: sc.complete,
                 probeRadiusMm: DetectCore.DEFAULTS.probeRadiusMm,
                 regions: sc.regions.map(reg => ({
@@ -818,7 +818,7 @@ ${sliceSections}
                         reg.flagged == null ? '' : (reg.flagged ? 'si' : 'no')].join(','));
         }
         lines.push(`ASPECTS_RESUMEN,regiones_medidas,${doc.aspects.measured}`);
-        lines.push(`ASPECTS_RESUMEN,regiones_afectadas,${doc.aspects.affected}`);
+        lines.push(`ASPECTS_RESUMEN,sondas_sobre_umbral,${doc.aspects.probesAboveThreshold}`);
         lines.push(`ASPECTS_RESUMEN,recuento,${doc.aspects.score ?? ''}`);
         lines.push(`ASPECTS_RESUMEN,radio_sonda_mm,${doc.aspects.probeRadiusMm}`);
 
